@@ -1,0 +1,582 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"
+    />
+
+    <link rel="icon" href="icon-192.png" />
+    <link rel="apple-touch-icon" href="icon-180.png" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <meta name="theme-color" content="#111418" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <script>
+      const languageCode =
+        localStorage.dustLanguage ||
+        (/^ar\b/i.test(navigator.language) ? "ar" : "en");
+      document.documentElement.lang = languageCode;
+      document.documentElement.dir = languageCode === "ar" ? "rtl" : "ltr";
+    </script>
+    <script type="module" src="i18n.js"></script>
+    <script type="module" src="install.js"></script>
+    <meta name="apple-mobile-web-app-title" content="Suwaiq BR" />
+    <title>Suwaiq BR</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <svg style="position: absolute; width: 0; height: 0">
+      <defs>
+        <symbol id="ar" viewBox="0 0 240 75">
+          <path
+            d="M5 25h36l8 4h13v-8h11l3-5h6v5h15v-9h17v9h20v3h36l6-11h4v14h38v-3h17v10h-17v-2h-39v5h-46l-6 5 9 20-17 5-10-24H86l-7 20-13-3 6-20-21-1-41 16H5Z M88 37v4h14v-4z"
+            fill-rule="evenodd"
+          />
+          <path
+            stroke="#282725"
+            stroke-width="3"
+            stroke-dasharray="4 4"
+            d="M136 29h32"
+          />
+        </symbol>
+        <symbol id="sr" viewBox="0 0 240 75">
+          <path
+            d="M4 33h12l5-5h32l7 5h14l4-5h11v-5H76v-9h16v2h15v-5h9v5h10l16-5v14l-16-4h-7v7h36v4h64v-3h18v9h-18v-2h-61l-6 4-29 2-3 13h-15l-3-13H80L69 60l-11-3 5-14-20 3L6 58zM97 23v5h15v-5z"
+            fill-rule="evenodd"
+          />
+        </symbol>
+
+        <symbol id="smg" viewBox="0 0 240 75">
+          <path
+            d="M19 25h30l11 6h14v-9h18v-8h20v8h49l9-7h7v13h30v-4h12v15h-12v-4h-30v8h-39v24h-16l-3-24H98l-8 20H73l6-23H59L29 55H19z"
+          />
+        </symbol>
+        <symbol id="dmr" viewBox="0 0 240 75">
+          <path
+            d="M5 32l33-8 21 6h23v-8h-8V12h13v3h27l18-6v15l-17-5h-9v8h64v3h53v-3h14v12h-14v-4h-53v6h-41l-5 18h-18l-1-18H80L66 63H52l9-21H41L5 59z"
+          />
+        </symbol>
+      </defs>
+    </svg>
+    <section id="lobby">
+      <div id="operator" hidden>
+        <canvas
+          id="avatar"
+          aria-label="Your character. Drag to rotate."
+          tabindex="0"
+        ></canvas>
+        <div id="callsign">
+          <strong id="tag">PLAYER_01</strong
+          ><small>&#8596; DRAG TO ROTATE</small>
+        </div>
+      </div>
+      <header>
+        <button
+          type="button"
+          class="profile"
+          id="profileButton"
+          title="Player profile"
+          aria-label="Player profile"
+        >
+          <img id="profilePic" class="playerPhoto" src="icon-192.png" alt="" />
+          <div>
+            <strong id="nickname">PLAYER_01</strong>
+            <div class="badgeLine">
+              <i id="playerFlag" class="countryFlag" hidden></i
+              ><small id="level"></small>
+            </div>
+          </div>
+        </button>
+        <div class="tools">
+          <button id="switchLanguage">
+            <img src="languages.svg" alt="" /><span lang="ar">العربية</span
+            ><span lang="en">English</span>
+          </button>
+          <button id="friends" aria-label="Friends" title="Friends">
+            <img src="user-plus.svg" alt="" /><strong>FRIENDS</strong
+            ><span id="badge"></span>
+          </button>
+          <button id="settings" title="Settings">
+            <img src="settings.svg" alt="Settings" />
+          </button>
+          <button id="sound" title="Toggle audio">
+            <img src="volume-2.svg" alt="Sound" /></button
+          ><button id="help"><img src="keyboard.svg" alt="" />CONTROLS</button
+          ><button id="full" title="Fullscreen">
+            <img src="maximize.svg" alt="Fullscreen" />
+          </button>
+        </div>
+      </header>
+      <aside id="inviteNotice" hidden aria-live="polite">
+        <div><small>GAME INVITE</small><bdi id="inviteName"></bdi></div>
+        <button id="inviteJoin">JOIN</button
+        ><button id="inviteDecline">DECLINE</button>
+      </aside>
+      <main>
+        <div class="kicker">BATTLE ROYALE</div>
+        <h1 dir="ltr">Suwaiq <span>BR</span></h1>
+        <div class="info">
+          <button id="pickMap" title="Select map">
+            <img src="map.svg" alt="" /><strong id="mapName"></strong>⌄</button
+          ><i></i><button id="pickMode"></button><i></i
+          ><strong id="playerCount">16 PLAYERS</strong>
+        </div>
+        <div class="commerce">
+          <button id="shopOpen">
+            <img src="shopping-bag.svg" alt="" />SHOP</button
+          ><button id="inventoryOpen">
+            <img src="shirt.svg" alt="" />INVENTORY</button
+          ><button id="careerOpen"></button
+          ><button id="coinOpen" title="Earn coins">
+            <i class="coin"></i><span id="coins"></span>
+          </button>
+        </div>
+        <div class="label">
+          LOADOUT
+          <button id="changeKit"><img src="pencil.svg" alt="" />CHANGE</button>
+        </div>
+        <div class="guns" id="kitCards"><button></button><button></button></div>
+        <div class="actions">
+          <button class="gold" id="deploy">
+            <strong id="soloLabel">PLAY SOLO</strong
+            ><img src="chevrons-right.svg" alt="" />
+          </button>
+          <button id="online">
+            <img src="globe.svg" alt="" /><strong id="onlineLabel"
+              >ONLINE</strong
+            >
+          </button>
+        </div>
+      </main>
+      <footer><button id="install">INSTALL GAME</button> V.2.5.2</footer>
+    </section>
+    <section id="hud" dir="ltr" hidden>
+      <div id="stats">
+        <strong id="alive"></strong> ALIVE &nbsp; / &nbsp;
+        <strong id="kills"></strong> KILLS
+      </div>
+      <div id="allyTags"></div>
+      <div id="rescueInfo"></div>
+      <button id="revive" hidden></button>
+      <div id="feed" aria-live="polite"></div>
+      <div id="connection">
+        <i></i><strong id="ping">SOLO</strong><span id="fpsReadout"></span>
+      </div>
+      <div id="bearing"></div>
+      <div id="radar">
+        <canvas width="300" height="300" id="mini"></canvas>
+        <div id="timer"></div>
+        <div id="waveStatus" hidden></div>
+      </div>
+      <div id="haze" hidden></div>
+      <div id="scope" hidden>
+        <div id="lens"><svg id="glass" viewBox="-100 -100 200 200"></svg></div>
+      </div>
+      <div id="loading" hidden><span></span><progress max="1"></progress></div>
+      <canvas id="throwGuide" hidden aria-hidden="true"></canvas>
+      <div id="novaTimer" hidden></div>
+      <div id="reticle"></div>
+      <div id="hit"></div>
+      <div id="damage"></div>
+      <div id="pickup"></div>
+      <div id="notice"></div>
+      <div id="bottom">
+        <div class="guns">
+          <button data-slot="0">
+            <svg><use href="#ar" /></svg>VIPER <b></b></button
+          ><button data-slot="1">
+            <svg><use href="#sr" /></svg>TALON <b></b>
+          </button>
+        </div>
+        <div id="armor"></div>
+        <div id="hp"></div>
+      </div>
+      <button id="pauseBtn"><img src="pause.svg" alt="Pause" /></button>
+      <button id="bagButton" aria-label="Backpack (B)" title="Backpack (B)">
+        <img src="backpack.svg" alt="" /><span>B</span>
+      </button>
+      <button
+        id="opticButton"
+        aria-label="Cycle sight (Q)"
+        title="Cycle sight (Q)"
+      ></button>
+
+      <button
+        id="nova"
+        title="Hold G to preview, release to throw"
+        aria-label="Nova grenade (G)"
+      >
+        <img src="orbit.svg" alt="" /><strong></strong><small>G</small>
+      </button>
+      <button id="smoke" title="Smoke (H)" aria-label="Smoke (H)">
+        <img src="cloud-fog.svg" alt="" /><strong></strong><small>H</small>
+      </button>
+      <div id="netStatus"></div>
+      <button id="leftFire" class="pad" aria-label="Left fire">
+        <img src="crosshair.svg" alt="" />
+      </button>
+      <button id="sprint" class="pad" aria-label="Sprint">
+        <img src="chevrons-up.svg" alt="" />
+      </button>
+      <button id="jump" class="pad" aria-label="Jump">
+        <img src="arrow-up-from-line.svg" alt="" />
+      </button>
+      <button id="crouch" class="pad" aria-label="Crouch">
+        <img src="arrow-down-to-line.svg" alt="" />
+      </button>
+      <button id="prone" class="pad" aria-label="Prone">
+        <svg width="30" height="22" fill="white">
+          <circle cx="24" cy="8" r="4" />
+          <path d="M2 11h10l2-4h6l3 7H2zM1 16h28v2H1z" />
+        </svg>
+      </button>
+      <div id="stick"><div></div></div>
+      <button id="fire"><img src="crosshair.svg" alt="Fire" /></button
+      ><button id="aim"><img src="target.svg" alt="Zoom" /></button
+      ><button id="reload"><img src="rotate-cw.svg" alt="Reload" /></button>
+    </section>
+
+    <dialog id="outfit">
+      <header>
+        <div id="marketNav">
+          <button data-view="loadout">LOADOUT</button
+          ><button data-view="shop">SHOP</button
+          ><button data-view="inventory">INVENTORY</button
+          ><button data-view="earn">EARN</button>
+        </div>
+        <div class="wallet"><i class="coin"></i><b id="balance"></b></div>
+        <button id="marketClose" aria-label="Close">
+          <img src="x.svg" alt="" />
+        </button>
+      </header>
+      <div class="marketBody">
+        <div id="showroom"><div id="displayName"></div></div>
+        <div id="marketRight">
+          <div id="categories">
+            <button>CHARACTERS</button><button>GUN SKINS</button>
+          </div>
+          <div id="stock"></div>
+          <div id="rewards" hidden>
+            <h2>COIN REWARDS</h2>
+            <p>
+              Finish a match to earn 10 coins, plus 5 per elimination and 30 for
+              a win.
+            </p>
+            <h3>DAILY MATH CHALLENGE</h3>
+            <p>Earn 10 coins per correct answer. Three rewards per day.</p>
+            <form id="puzzle">
+              <strong id="question" dir="ltr"></strong
+              ><input
+                type="number"
+                inputmode="numeric"
+                required
+                id="answer"
+                aria-label="Answer"
+                autocomplete="off"
+              /><button>CHECK</button>
+            </form>
+            <small id="dailyNote"></small>
+          </div>
+          <p id="shopNote" role="status"></p>
+          <button id="purchase" class="gold"></button>
+        </div>
+      </div>
+    </dialog>
+    <dialog id="bag">
+      <header>
+        <h2><img src="backpack.svg" alt="" /> BACKPACK</h2>
+        <small id="bagMode"></small
+        ><button id="bagClose" aria-label="Close backpack">
+          <img src="x.svg" alt="" />
+        </button>
+      </header>
+      <div id="bagGrid">
+        <div>
+          <h3>EQUIPMENT</h3>
+          <button class="bagGun">
+            <svg><use href="#ar" /></svg>
+            <div>VIPER <b>AR</b><small></small></div>
+            <strong></strong>
+          </button>
+          <button class="bagGun">
+            <svg><use href="#sr" /></svg>
+            <div>TALON <b>SR</b><small></small></div>
+            <strong></strong>
+          </button>
+          <div class="pockets">
+            <div>
+              <img src="heart-pulse.svg" alt="" />HEALTH<strong
+                id="life"
+              ></strong>
+            </div>
+            <div>
+              <img src="shield.svg" alt="" />ARMOR<strong
+                id="protection"
+              ></strong>
+            </div>
+          </div>
+        </div>
+        <div>
+          <h3 id="opticLabel">SIGHTS</h3>
+          <div id="optics"></div>
+          <h3>SUPPLIES</h3>
+          <div id="medicine">
+            <img src="briefcase-medical.svg" alt="" />
+            <div>
+              MEDKIT <strong id="kits"></strong
+              ><small>Restores up to 45 HP</small>
+            </div>
+            <button id="heal">USE</button>
+          </div>
+        </div>
+      </div>
+      <div class="bagFoot">
+        <button id="manualReload">
+          <img src="rotate-cw.svg" alt="" /> RELOAD</button
+        ><button id="bagDone" class="gold">RETURN TO MATCH</button>
+      </div>
+    </dialog>
+
+    <dialog id="playerCard" aria-labelledby="profileTitle">
+      <div class="row">
+        <h2 id="profileTitle">PLAYER PROFILE</h2>
+        <button id="profileClose" aria-label="Close profile">
+          <img src="x.svg" alt="" />
+        </button>
+      </div>
+      <form id="profileForm">
+        <div class="profileSummary">
+          <div class="photoBox">
+            <button type="button" id="choosePhoto" aria-label="Change photo">
+              <img
+                id="largePhoto"
+                class="playerPhoto"
+                src="icon-192.png"
+                alt=""
+              /><img class="camera" src="camera.svg" alt="" />
+            </button>
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              hidden
+              id="photoFile"
+            />
+          </div>
+          <div class="profileDetails">
+            <div class="badgeLine">
+              <i class="countryFlag" id="chosenFlag" hidden></i
+              ><strong id="cardName"></strong>
+            </div>
+            <button type="button" id="copyPlayer" title="Copy player ID">
+              ID <span id="profileId"></span><img src="copy.svg" alt="Copy" />
+            </button>
+            <div class="badgeLine">
+              <b id="cardLevel"></b><small id="progressText"></small>
+            </div>
+            <progress id="levelProgress" value="0" max="5"></progress>
+          </div>
+        </div>
+        <div class="photoLinks">
+          <button type="button" id="photoLink">CHANGE PHOTO</button
+          ><button type="button" id="removePhoto">REMOVE</button>
+        </div>
+        <label for="playerName">DISPLAY NAME</label>
+        <input
+          id="playerName"
+          minlength="3"
+          maxlength="16"
+          required
+          pattern="[a-zA-Z0-9_]{3,16}"
+          title="3 to 16 letters, numbers or underscores"
+          autocomplete="off"
+          spellcheck="false"
+        />
+        <label for="country">COUNTRY &amp; FLAG</label>
+        <div id="countryRow">
+          <i class="countryFlag" id="formFlag" hidden></i
+          ><select id="country">
+            <option value="">Not selected</option>
+          </select>
+        </div>
+        <p id="profileFeedback" role="status"></p>
+        <button class="gold" id="saveProfile">SAVE CHANGES</button>
+      </form>
+    </dialog>
+    <dialog id="modes">
+      <button class="close" id="modeClose" aria-label="Close">
+        <img src="x.svg" alt="" />
+      </button>
+      <h2 id="modeTitle"></h2>
+      <div id="modeChoices"></div>
+      <p id="modeHelp"></p>
+    </dialog>
+    <dialog id="mapPicker">
+      <div class="row">
+        <h2>SELECT MAP</h2>
+        <button class="close" aria-label="Close">
+          <img src="x.svg" alt="" />
+        </button>
+      </div>
+      <div id="mapCards">
+        <button data-map="canyon">
+          <strong>RED CANYON</strong><small>200 m · Desert outposts</small>
+        </button>
+        <button data-map="erangle">
+          <strong>ERANGLE</strong><small>1 km · 100 players</small>
+        </button>
+      </div>
+      <p>Tap the Erangle minimap or press M to see the whole island.</p>
+    </dialog>
+    <dialog id="hub">
+      <div class="row">
+        <h2 id="hubTitle">ONLINE</h2>
+        <button class="close" aria-label="Close">
+          <img src="x.svg" alt="" />
+        </button>
+      </div>
+      <div class="row tabs">
+        <button id="roomsTab">PLAY ONLINE</button
+        ><button id="friendsTab">FRIENDS</button>
+      </div>
+      <div class="identity">
+        <span id="myName"></span> <button id="editName">PROFILE</button>
+      </div>
+
+      <div id="roomPane">
+        <div id="noRoom">
+          <button id="onlineMap" title="Select map"></button>
+          <button id="onlineMode"></button>
+          <p id="roomSize">2–8 players · Free for all</p>
+          <button id="createRoom" class="gold">CREATE ROOM</button>
+          <form id="joinForm">
+            <input
+              name="code"
+              maxlength="6"
+              placeholder="Room code"
+              required
+            /><button>JOIN</button>
+          </form>
+          <p>Share your code with friends on this server.</p>
+        </div>
+        <div id="roomView" hidden>
+          <div class="row">
+            <div>ROOM <span id="roomCode"></span></div>
+            <button id="leaveRoom">LEAVE</button>
+          </div>
+          <small id="hostMap"></small><button id="swapTeam" hidden></button>
+          <div id="roster"></div>
+          <button id="inviteFriends">
+            <img src="user-plus.svg" alt="" />INVITE FRIENDS
+          </button>
+          <div id="pendingInvites" role="status"></div>
+          <button id="launch" class="gold">START MATCH</button>
+          <p id="waitText"></p>
+        </div>
+      </div>
+      <div id="friendPane" hidden>
+        <form id="addForm">
+          <input
+            name="name"
+            placeholder="Player name or ID"
+            maxlength="16"
+            required
+          /><button>ADD</button>
+        </form>
+        <div id="friendSummary"></div>
+        <div id="friendList"></div>
+      </div>
+      <p class="error" id="hubError" role="status"></p>
+    </dialog>
+    <dialog id="installHelp">
+      <h2>INSTALL SUWAIQ BR</h2>
+      <p></p>
+      <small id="cacheStatus"></small><button class="close">OK</button>
+    </dialog>
+    <dialog id="preferences">
+      <div class="row">
+        <h2>SETTINGS</h2>
+        <button class="close" aria-label="Close">
+          <img src="x.svg" alt="" />
+        </button>
+      </div>
+      <label
+        >Language<select id="language">
+          <option value="en" lang="en">English</option>
+          <option value="ar" lang="ar">العربية</option>
+        </select></label
+      ><label
+        >Look sensitivity <output></output
+        ><input id="sensitivity" type="range" min="30" max="180"
+      /></label>
+      <label
+        >Effects volume <output></output
+        ><input id="volume" type="range" min="0" max="100"
+      /></label>
+      <label
+        >Graphics
+        <select id="quality">
+          <option value="low">Smooth</option>
+          <option value="normal">Balanced</option>
+          <option value="high">High</option>
+        </select></label
+      >
+      <label
+        >Frame rate<select id="frameCap">
+          <option value="60">60 FPS</option>
+          <option value="90">90 FPS</option>
+          <option value="120">120 FPS</option>
+          <option value="0">Unlimited</option>
+        </select></label
+      ><label
+        >Touch buttons <output></output
+        ><input id="size" type="range" min="75" max="125"
+      /></label>
+      <label
+        >Button opacity <output></output
+        ><input id="opacity" type="range" min="30" max="100"
+      /></label>
+      <label>Auto reload<input type="checkbox" id="autoReload" /></label
+      ><label>Auto sprint<input type="checkbox" id="autoSprint" /></label>
+      <button id="customize">
+        <img src="move.svg" alt="" /> EDIT TOUCH LAYOUT
+      </button>
+      <button class="gold" id="apply">DONE</button>
+    </dialog>
+    <div id="layoutEditor" hidden>
+      <strong>DRAG TOUCH BUTTONS</strong><button id="resetLayout">RESET</button
+      ><button id="saveLayout">SAVE</button>
+    </div>
+    <dialog id="recovery" aria-labelledby="recoveryTitle">
+      <small id="savedMap"></small>
+      <h2 id="recoveryTitle">REJOIN MATCH</h2>
+      <p id="savedInfo"></p>
+      <div id="recoveryError" role="status"></div>
+      <button class="gold" id="rejoinMatch">REJOIN</button>
+      <div class="recoveryChoices">
+        <button id="later">LATER</button
+        ><button id="discardMatch">LEAVE MATCH</button>
+      </div>
+    </dialog>
+    <dialog id="career" aria-labelledby="careerTitle">
+      <div class="careerHead">
+        <h2 id="careerTitle"></h2>
+        <b id="missionPoints"></b
+        ><button id="careerClose" aria-label="Close">
+          <img src="x.svg" alt="" />
+        </button>
+      </div>
+      <div id="careerTabs"></div>
+      <div id="careerBody"></div>
+    </dialog>
+    <dialog id="panel">
+      <h2></h2>
+      <div id="description"></div>
+      <button class="gold" id="confirm"></button
+      ><button id="saveExit" hidden></button
+      ><button id="back">RETURN TO LOBBY</button>
+    </dialog>
+    <script type="module" src="game.js"></script>
+  </body>
+</html>

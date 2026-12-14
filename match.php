@@ -1,0 +1,250 @@
+<?php
+require_once __DIR__.'/waves.php';
+const REJOIN_SECONDS=120;
+// Simulation advances under the room row lock. Positions are client predicted.
+function arena($key=null){
+ static $maps=[],$current='canyon';
+ if($key!==null)$current=$key==='erangle'?'erangle':'canyon';
+ $file=$current==='erangle'?'erangle.json':'arena.json';
+ return $maps[$current]??=json_decode(file_get_contents(__DIR__.'/'.$file),true);
+}
+function walkHeight($x,$z,$requested){
+ foreach(arena()['buildings']??[] as [$cx,$cz,$floors]){
+   $dx=$x-$cx;$dz=$z-$cz;
+   if(abs($dx)>5||abs($dz)>4)continue;
+   $stairs=$dx< -2.4&&abs($dz)<2;
+   $rise=$stairs?(2-$dz)*.9:0;
+   $level=max(0,min($floors-($stairs?2:1),round(($requested-$rise)/3.6)));
+   return $level*3.6+$rise;
+ }
+ return 0;
+}
+function teammates($a,$b){
+ return !empty($a['team'])&&$a['team']===($b['team']??0);
+}
+function standing($p){return $p['hp']>0&&empty($p['down']);}
+function canHelp($p,$v){
+ if(hypot($p['x']-$v['x'],$p['z']-$v['z'])>3||abs($p['base']-$v['base'])>1)return false;
+ return clearDistance([$p['x'],$p['base']+.8,$p['z']],[$v['x']-$p['x'],$v['base']-$p['base'],$v['z']-$p['z']],1)>=1;
+}
+function defeat(&$players,$id,$by,$cause,$now){
+ $p=&$players[$id];
+ $event=['by'=>$by,'cause'=>$cause,'at'=>$now];
+ if(!empty($p['team'])){
+   foreach($players as $other=>$friend){
+     if($id!==$other&&teammates($p,$friend)&&standing($friend)){
+       $p['crawlAt']=$now;$p['down']=$now+24;$p['hp']=1;$p['y']=$p['base']+.59;$p['knock']=$event;$p['progress']=0;
+       unset($p['help']);return;
+     }
+   }
+ }
+ $p['death']=$event;
+ if(isset($players[$by]))$players[$by]['kills']++;
+}
+function rescues(&$players,$now,$dt){
+ $active=[];
+ foreach($players as $id=>$p)if(standing($p))$active[$p['team']][$id]=$p;
+ foreach($players as $id=>&$p){
+   if(!$p['hp']||empty($p['down']))continue;
+   $friends=$active[$p['team']]??[];
+   if(!$friends||$now>=$p['down']){
+     $p['hp']=0;$p['death']=$p['knock'];$p['death']['at']=$now;
+     $by=$p['death']['by'];if(isset($players[$by]))$players[$by]['kills']++;
+     unset($p['down']);continue;
+   }
+   $help=false;
+   foreach($friends as $key=>$a){
+     if(($a['help']??null)===$id&&($key<0||$now-$a['seen']<.6)&&canHelp($a,$p)){$help=true;break;}
+   }
+   $p['progress']=$help?$p['progress']+min(.25,$dt):0;
+   if($p['progress']>=3){
+     unset($p['down'],$p['knock'],$p['progress']);$p['hp']=40;$p['hurt']=$now;$p['y']=$p['base']+1.55;
+   }
+ }
+ unset($p);
+}
+function teamSpot($r,$team){
+ $large=$r['map']==='erangle';
+ foreach($r['players'] as $friend)if(($friend['team']??0)===$team&&isset($friend['x'])){$anchor=$friend;break;}
+ for($i=0;$i<200;$i++){
+   $angle=mt_rand(0,628)/100;
+   if(isset($anchor)&&$i<120){
+     $x=$anchor['x']+cos($angle)*(2+$i*.08);$z=$anchor['z']+sin($angle)*(2+$i*.08);
+   }elseif($team<=2&&$i<120){
+     $x=mt_rand(-5,5);$z=($large?329:72)-($team-1)*38+mt_rand(-3,3);
+   }else{
+     $range=($large?435:84)*sqrt(mt_rand(0,1000)/1000);
+     $x=sin($angle)*$range;$z=cos($angle)*$range;
+   }
+   if(!botFree($x,$z))continue;
+   foreach($r['players'] as $v)if(isset($v['x'])&&hypot($v['x']-$x,$v['z']-$z)<($v['team']===$team?1.5:13))continue 2;
+   return [$x,$z];
+ }
+ return arena()['spawns'][0];
+}
+function beginRound(&$r,$now){
+ $map=arena($r['map']??'canyon');
+ $r['phase']='playing';$r['start']=$now+5;$r['last']=$r['start'];$r['taken']=[];$r['events']=[];$i=0;
+ foreach($r['players'] as &$p){
+ [$x,$z]=$map['spawns'][$i++];
+ if(!empty($r['size']))[$x,$z]=teamSpot($r,$p['team']);
+ $p+=['x'=>$x,'z'=>$z,'y'=>1.55,'base'=>0,'yaw'=>(($r['map']??'')==='erangle'?0:($i===2?M_PI:($i===3?0:atan2($x,$z-59)))),'hp'=>100,'armor'=>0,'kills'=>0,'hits'=>0,'shots'=>0,'slot'=>0,'hurt'=>0,'lastShot'=>0,'kits'=>0,'charges'=>[2,2],'ammoPacks'=>0,'pickup'=>'','picked'=>0];
+ }
+ unset($p);
+ if(!empty($r['size'])){
+ $r['total']=$r['format']==='squad'?(isset($map['waves'])?100:16):$r['limit'];
+ releaseWave($r,0,isset($map['waves'])?500:100);
+ }elseif(isset($map['waves']))releaseWave($r,0,500);
+}
+function intersectBox($o,$d,$box,$max){
+ $low=0;$high=$max;
+ for($i=0;$i<3;$i++){
+ if(abs($d[$i])<.00001){if($o[$i]<$box[$i]||$o[$i]>$box[$i+3])return $max;continue;}
+ $a=($box[$i]-$o[$i])/$d[$i];$b=($box[$i+3]-$o[$i])/$d[$i];
+ $low=max($low,min($a,$b));$high=min($high,max($a,$b));
+ if($high<$low)return $max;
+ }
+ return $low;
+}
+function clearDistance($o,$d,$max){
+ foreach(arena()['boxes'] as $box)$max=intersectBox($o,$d,$box,$max);
+ return $max;
+}
+function fireShot(&$players,$id,$shot,$now){
+ $p=&$players[$id];
+ $slot=max(0,min(3,(int)($shot['slot']??0)));
+ if($now-$p['lastShot']<[.078,.94,.065,.30][$p['slot']])return;
+ $p['slot']=$slot;$p['lastShot']=$now;$p['shots']++;
+ $yaw=(float)$shot['yaw'];$pitch=(float)$shot['pitch'];
+ $o=[$p['x'],$p['y'],$p['z']];
+ $d=[-sin($yaw)*cos($pitch),sin($pitch),-cos($yaw)*cos($pitch)];
+ $range=clearDistance($o,$d,isset(arena()['buildings'])?1010:210);$target=null;
+ foreach($players as $other=>$v){
+ if($other===$id||!standing($v)||teammates($p,$v))continue;
+ $t=intersectBox($o,$d,[$v['x']-.53,max($v['base']??0,$v['y']-1.55),$v['z']-.53,$v['x']+.53,$v['y']+.45,$v['z']+.53],$range);
+ if($t<$range){$range=$t;$target=$other;}
+ }
+ // Keep only the latest accepted shot for each player's visual feedback.
+ $kind=$target===null?null:($players[$target]['armor']>0?'armor':'player');
+ $p['shotFX']=[$o,$d,$range,$kind,$target];
+ if($target===null)return;
+ $p['hits']++;$v=&$players[$target];$v['hurt']=$now;
+ $power=[26,105,17,48][$slot];$absorb=min($power,$v['armor']);$v['armor']-=$absorb;
+ $v['hp']=max(0,$v['hp']-$power+$absorb);
+ if(!$v['hp']){
+ defeat($players,$target,$id,['VIPER','TALON','PULSE','EMBER'][$slot],$now);
+ }
+}
+function advanceRound(&$r,$id,$in,$now){
+ $players=&$r['players'];$p=&$players[$id];
+ $elapsed=$now-$r['start'];if($elapsed<0)return;
+ $dt=max(0,$now-$r['last']);$r['last']=$now;
+ $large=($r['map']??'')==='erangle';
+ arena($r['map']??'canyon');
+ $extent=$large?500:100;
+ $radius=max(2,min($extent,$extent-($elapsed-($large?45:15))*($large?1.45:.73)));
+ foreach($players as $actorId=>&$a){
+ if(!$a['hp'])continue;
+ if($actorId>0&&$now-$a['seen']>REJOIN_SECONDS){$a['hp']=0;$a['death']=['by'=>null,'cause'=>'DISCONNECTED','at'=>$now];}
+ elseif(!empty($a['down']))continue;
+ elseif(hypot($a['x'],$a['z'])>$radius){
+ $a['hp']=max(0,$a['hp']-$dt*($elapsed>($large?380:145)?30:9));$a['hurt']=$now;if(!$a['hp'])defeat($players,$actorId,null,'ZONE',$now);
+ }elseif($actorId>0&&$now-$a['hurt']>6)$a['hp']=min(100,$a['hp']+4*$dt);
+ }
+ unset($a);
+ $help=(int)($in['help']??0);
+ unset($p['help']);
+ if(standing($p)&&!empty($players[$help]['down'])&&$players[$help]['hp']&&teammates($players[$help],$p)&&canHelp($p,$players[$help]))$p['help']=$help;
+ if($p['hp']&&!empty($p['down'])&&isset($in['x'],$in['z'],$in['yaw'])){
+   $dx=(float)$in['x']-$p['x'];$dz=(float)$in['z']-$p['z'];
+   $distance=hypot($dx,$dz);
+   $budget=min(.6,max(0,$now-($p['crawlAt']??$now))*1.1);
+   $p['yaw']=(float)$in['yaw'];
+   if($distance>0&&$budget>0){
+     $factor=min(1,$budget/$distance);
+     $x=$p['x']+$dx*$factor;$z=$p['z']+$dz*$factor;
+     $base=walkHeight($x,$z,$p['base']);
+     if(hypot($x,$z)<=$extent-.99&&abs($base-$p['base'])<.46&&
+        clearDistance([$p['x'],$p['base']+.6,$p['z']],[$x-$p['x'],$base-$p['base'],$z-$p['z']],1)>=1){
+       $p['x']=$x;$p['z']=$z;$p['base']=$base;$p['y']=$base+.59;
+     }
+     $p['crawlAt']=$now-max(0,$budget-$distance)/1.1;
+   }
+ }
+ if(standing($p)&&empty($p['help'])&&isset($in['x'],$in['z'])){
+ $x=(float)$in['x'];$z=(float)$in['z'];
+ if(hypot($x,$z)<=$extent-.99){
+ $p['x']=$x;$p['z']=$z;$p['yaw']=(float)$in['yaw'];$base=walkHeight($x,$z,(float)($in['base']??0));
+ $p['base']=$base;$p['y']=max($base+.58,min($base+2.7,(float)$in['y']));
+ }
+ $p['kits']??=0;
+ if(!empty($in['heal'])&&is_string($in['heal'])&&($p['lastHeal']??null)!==$in['heal']&&$p['kits']>0&&$p['hp']<100){
+ $p['lastHeal']=$in['heal'];
+ $p['hp']=min(100,$p['hp']+45);$p['kits']--;
+ }
+ foreach(['suit','finish','active'] as $field)$p[$field]=max(0,min(3,(int)($in[$field]??0)));
+ $p['charges']??=[2,2];
+ $toss=$in['toss']??null;
+ if(is_array($toss)&&isset($toss['id'])&&is_string($toss['id'])&&($p['tossId']??null)!==$toss['id']&&$now-($p['tossAt']??0)>.8){
+ $kind=empty($toss['kind'])?0:1;
+ if($p['charges'][$kind]>0){
+ $p['tossId']=$toss['id'];$p['tossAt']=$now;$p['charges'][$kind]--;
+ $angle=$kind?$p['yaw']:(float)($toss['yaw']??$p['yaw']);
+ $dx=-sin($angle);$dz=-cos($angle);
+ $range=$kind?9:max(2,min(25,21+22*(float)($toss['pitch']??0)));
+ $len=max(0,clearDistance([$p['x'],($p['base']??0)+1,$p['z']],[$dx,0,$dz],$range)-.4);
+ $r['events'][]=['id'=>$id.'-'.$toss['id'],'owner'=>$id,'kind'=>$kind,'at'=>$elapsed,'base'=>$p['base']??0,'sy'=>$p['y'],'yaw'=>$angle,'delay'=>$kind?1.2:8,'sx'=>$p['x'],'sz'=>$p['z'],'x'=>$p['x']+$dx*$len,'z'=>$p['z']+$dz*$len];
+ }
+ }
+ if(isset($in['shot']))fireShot($players,$id,$in['shot'],$now);
+ foreach(arena()['items'] as $i=>$item){
+ [$x,$z,$kind]=$item;
+ if(abs(($item[3]??0)-($p['base']??0))>1)continue;
+ if(isset($r['taken'][$i])||hypot($x-$p['x'],$z-$p['z'])>1.65)continue;
+ if(clearDistance([$p['x'],($p['base']??0)+.6,$p['z']],[$x-$p['x'],0,$z-$p['z']],1)<1)continue;
+ if($kind===0)$p['ammoPacks']++;
+ elseif($kind===1&&$p['armor']<50)$p['armor']=50;
+ elseif($kind===2&&$p['kits']<5)$p['kits']++;
+ else continue;
+ $r['taken'][$i]=$id;$p['picked']++;$p['pickup']=['+30 AR / +5 SR','ARMOR','+1 MEDKIT'][$kind];
+ }
+ }
+ $r['events']??=[];
+ foreach($r['events'] as &$event){
+ if($event['kind']||isset($event['done'])||$elapsed<$event['at']+($event['delay']??8))continue;
+ $event['done']=true;
+ $owner=$event['owner'];
+ foreach($players as $key=>&$target){
+ if(!standing($target)||($owner!==$key&&teammates($players[$owner],$target)))continue;
+ $x=$target['x']-$event['x'];$z=$target['z']-$event['z'];
+ $dy=($target['base']??0)-($event['base']??0);$distance=hypot(hypot($x,$z),$dy);
+ if($distance>=6||clearDistance([$event['x'],($event['base']??0)+.8,$event['z']],[$x,$dy,$z],1)<1)continue;
+ $dmg=round(115*(1-$distance/6));$absorbed=min($target['armor'],$dmg);
+ $target['armor']-=$absorbed;$target['hp']=max(0,$target['hp']-$dmg+$absorbed);$target['hurt']=$now;
+ if($owner!==$key)$players[$owner]['hits']++;
+ if(!$target['hp']){
+ defeat($players,$key,$owner===$key?null:$owner,'NOVA',$now);
+ }
+ }
+ unset($target);
+ }
+ unset($event);
+ $r['events']=array_values(array_filter($r['events'],fn($e)=>$elapsed-$e['at']<($e['kind']?10:9.5)));
+ if(isset($r['wave'])){
+   releaseWave($r,$elapsed,$radius);
+   tickBots($r,$elapsed,$radius,$now);
+ }
+ $pending=($r['total']??count($players))-count($players);
+ $alive=array_filter($players,fn($v)=>$v['hp']>0);
+ if(!empty($r['size'])){
+ rescues($players,$now,$dt);
+ $teams=[];
+ foreach($players as $key=>$v)if(standing($v))$teams[$v['team']]=$key;
+ foreach($players as &$v)if(!$v['hp'])$v['rank']??=max(2,count($teams)+1+intdiv($pending,$r['size'])-isset($teams[$v['team']]));
+ unset($v);
+ if(!$pending&&count($teams)<=1){$r['phase']='over';$r['winnerTeam']=array_key_first($teams);$r['winner']=$teams[$r['winnerTeam']]??null;}
+ return;
+ }
+ foreach($players as &$v)if(!$v['hp'])$v['rank']??=max(2,count($alive)+1+$pending);
+ if(!$pending&&count($alive)<=1){$r['phase']='over';$r['winner']=array_key_first($alive);}
+}

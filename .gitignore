@@ -1,0 +1,12 @@
+.env
+.env.*
+*.log
+*.sql
+*.sql.gz
+*.pem
+*.key
+/dustfall-db/
+/node_modules/
+/check-*.jpg
+Thumbs.db
+.DS_Store
