@@ -1,4 +1,10 @@
-# Suwaiq BR 2.5.2
+# Suwaiq BR 2.6.1
+
+## Gunplay
+
+Headshots deal about double damage or more and leg hits deal 75%. VIPER, PULSE and EMBER lose damage at long range. Shots spread inside a cone that grows while moving, jumping or firing continuously and shrinks when crouched, prone or aiming. The crosshair shows its current size. Part of each kick stays, so pull down during long bursts. The tables in realism.js and shotDamage() in match.php must stay aligned.
+
+Surface relief and weapon reflections run on Balanced and High graphics on desktop, and only on High on touch devices. Soldiers reflect the sky on High.
 
 ## Teams and revives
 

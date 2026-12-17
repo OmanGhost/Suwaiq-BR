@@ -63,6 +63,16 @@ function botSight($a,$b){
     if(intersectBox($o,$d,$box,1)<1)return false;
  return true;
 }
+// Smoke hides anyone behind or inside it. Keep aligned with obscured() in game.js.
+function smoked($clouds,$a,$b){
+ foreach($clouds as $e){
+  if(abs(($e['base']??0)-($a['base']??0))>2.4)continue;
+  $dx=$b['x']-$a['x'];$dz=$b['z']-$a['z'];
+  $t=max(0,min(1,(($e['x']-$a['x'])*$dx+($e['z']-$a['z'])*$dz)/(($dx*$dx+$dz*$dz)?:1)));
+  if(hypot($a['x']+$t*$dx-$e['x'],$a['z']+$t*$dz-$e['z'])<4.8)return true;
+ }
+ return false;
+}
 function tickBots(&$r,$elapsed,$radius,$now){
  // The room clock limits simulation work independently of the client poll rate.
  $dt=$elapsed-($r['botTick']??0);
@@ -71,6 +81,7 @@ function tickBots(&$r,$elapsed,$radius,$now){
  $dt=min(.25,$dt);
  $players=&$r['players'];
  $assign=[];
+ $clouds=array_filter($r['events']??[],fn($e)=>$e['kind']&&$elapsed-$e['at']>=1.2&&$elapsed-$e['at']<=8.6);
  foreach($players as $id=>$v){
    if(!$v['hp']||empty($v['down']))continue;
    $best=INF;$chosen=null;
@@ -113,7 +124,7 @@ function tickBots(&$r,$elapsed,$radius,$now){
    }
    if($id===$key||!empty($v['down']))continue;
    $dist=hypot($b['x']-$v['x'],$b['z']-$v['z']);
-   if($dist<$best){$target=$id;$best=$dist;}
+   if($dist<$best&&!($clouds&&smoked($clouds,$b,$v))){$target=$id;$best=$dist;}
   }
   $outside=hypot($b['x'],$b['z'])>$radius-6;
   $side=($key%2)?1:-1;

@@ -17,6 +17,18 @@ import { createSoundBank } from "./audio.js";
 import * as T from "./three.js";
 import { createRecoil, createImpacts } from "./feedback.js";
 import { mergeGeometries } from "./merge.js";
+import {
+  grade,
+  captureSky,
+  weaponFinish,
+  reflect,
+  shotZone,
+  shotDamage,
+  spread,
+  climb,
+  desert,
+  pebbles,
+} from "./realism.js";
 const recoil = createRecoil();
 let impacts;
 const $ = (id) => document.getElementById(id),
@@ -34,6 +46,13 @@ let net = null,
   altitude = 0,
   vertical = 0,
   sprint = false;
+// Momentum, smoothed eye level and weapon heat give movement and fire weight.
+let velX = 0,
+  velZ = 0,
+  eyeLevel = 1.55,
+  heat = 0,
+  lowered = 0;
+const eyeLevels = { stand: 1.55, crouch: 1.06, prone: 0.59 };
 initCareer(wallet);
 let shownKills = 0;
 let roundKey,
@@ -433,6 +452,7 @@ const environments = new Map();
 function build() {
   renderer = new T.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+  grade(renderer);
   document.body.append(renderer.domElement);
   renderer.domElement.onpointerdown = (e) => {
     if (mode !== "play") return;
@@ -543,6 +563,7 @@ function canyon() {
     new T.PlaneGeometry(500, 500),
     new T.MeshLambertMaterial({ map: tex }),
   );
+  desert(ground.material);
   ground.rotation.x = -pi / 2;
 
   function block(x, z, w, h, d, color) {
@@ -625,7 +646,29 @@ function canyon() {
     }
   }
 
+  pebbles(root, 100, (x, z) =>
+    houses.some((h) => Math.abs(h.x - x) < 5.2 && Math.abs(h.z - z) < 4.2),
+  );
   return { ground };
+}
+// Relief and reflections are the costly part of the look. Phones only get them
+// on High, and soldiers only reflect the sky on High.
+function surfaceDetail() {
+  if (!world) return;
+  const relief =
+    options.quality === "high" || (options.quality === "normal" && !touch);
+  for (const { material } of world.children) {
+    if (!!material.bumpMap === relief) continue;
+    material.bumpMap = relief ? material.map : null;
+    material.bumpScale = 1.6;
+    material.needsUpdate = true;
+  }
+  const place = environments.get(large ? "erangle" : "canyon");
+  const light = relief ? (place.light ??= captureSky(renderer, sky)) : null;
+  scene.environment = options.quality === "high" ? light : null;
+  gun.traverse((m) => {
+    if (m.material?.isMeshStandardMaterial) reflect(m.material, light);
+  });
 }
 function cell(x, z) {
   return Math.floor(x / 20) * 1000 + Math.floor(z / 20);
@@ -702,10 +745,11 @@ function loadEnvironment(key) {
   ambient.color.setHex(large ? 0xf0f7ff : 0xfff4df);
   ambient.groundColor.setHex(large ? 0x909674 : 0xac8677);
   sun.color.setHex(large ? 0xffe6be : 0xffe4b4);
-  ambient.intensity = large ? 1.25 : 1.55;
+  ambient.intensity = large ? 1.75 : 2;
   sun.intensity = large ? 3.05 : 2.65;
   sky.material.uniforms.green.value = large ? 1 : 0;
   sky.scale.setScalar(large ? 3.6 : 1);
+  surfaceDetail();
   cam.far = large ? 1800 : 600;
   sun.target.position.set(0, 0, 0);
   sun.position.set(120, 160, -80);
@@ -1099,6 +1143,7 @@ function start(saved = null) {
       0;
   radius = extent;
   medkits = 0;
+  velX = velZ = heat = lowered = 0;
   roundKey = net ? "room-" + net.room.start : cryptoRandomId();
   kit = [...(saved?.kit || wallet.kit)];
   outfit = [...(saved?.outfit || wallet.skin)];
@@ -1129,6 +1174,7 @@ function start(saved = null) {
   if (net) setupOnline(saved);
   else if (saved) restoreSolo(saved);
   shownKills = kills;
+  eyeLevel = eyeLevels[stance];
   resume();
   saveMatch();
   beep(480);
@@ -1204,6 +1250,21 @@ function hurt(a, n, source, cause, final = false) {
     }
   }
 }
+function shotCone() {
+  return spread(kit[slot], {
+    zoom,
+    stance,
+    heat,
+    speed: Math.hypot(velX, velZ),
+    air: altitude > 0,
+  });
+}
+function markHit(head) {
+  $("hit").classList.toggle("head", head);
+  if (!head) return;
+  pickupText = ar ? "إصابة في الرأس" : "HEADSHOT";
+  pickupUntil = time + 0.9;
+}
 function shoot() {
   if (cool > 0 || reload > 0) return;
   if (!ammo[slot]) {
@@ -1214,8 +1275,17 @@ function shoot() {
   const w = weapons[kit[slot]];
   cool = w.delay;
   if (!muted) playSound(slot ? "sr" : "ar", slot ? 0.94 : 0.71);
-  const o = cam.position,
-    d = cam.getWorldDirection(new T.Vector3());
+  const key = kit[slot],
+    o = cam.position;
+  const cone = shotCone() * Math.sqrt(rand()),
+    turn = rand() * 2 * pi;
+  const shotPitch = cam.rotation.x + Math.sin(turn) * cone,
+    shotYaw = cam.rotation.y + (Math.cos(turn) * cone) / Math.cos(shotPitch);
+  const d = new T.Vector3(
+    -Math.sin(shotYaw) * Math.cos(shotPitch),
+    Math.sin(shotPitch),
+    -Math.cos(shotYaw) * Math.cos(shotPitch),
+  );
   const limit = 2 * extent + 10;
   let reach = wall(o, d, d.y < 0 ? Math.min(limit, -o.y / d.y) : limit),
     victim;
@@ -1234,16 +1304,33 @@ function shoot() {
     }
   }
   if (net) {
-    net.shot = { slot: kit[slot], yaw: cam.rotation.y, pitch: cam.rotation.x };
+    net.queue.push({
+      n: ++net.shotSeq,
+      slot: key,
+      yaw: +shotYaw.toFixed(5),
+      pitch: +shotPitch.toFixed(5),
+    });
+    if (net.queue.length > 12) net.queue.shift();
   } else if (victim) {
-    hurt(victim, w.power, player);
+    const zone = shotZone(o, d, {
+      x: victim.x,
+      z: victim.z,
+      base: victim.base,
+      eye: victim.base + 1.55,
+    });
+    markHit(zone === "head");
+    hurt(victim, shotDamage(key, w.power, zone, reach), player);
     hit = 0.17;
   }
   if (!net) {
     const end = impacts.trace(o, d, reach, victim ? "player" : null);
     if (!zoom) tracer(cam.localToWorld(new T.Vector3(0.24, -0.2, -0.96)), end);
   }
-  recoil.kick(kit[slot]);
+  recoil.kick(key);
+  const rise = climb(key, stance) * (touch ? 0.6 : 1);
+  pitch = clamp(pitch + rise, -1.24, 1.24);
+  yaw += rise * (rand() - 0.5) * 0.7;
+  heat = Math.min(1, heat + (key % 2 ? 0.5 : 0.16));
   if (!ammo[slot] && options.autoReload) refill();
 }
 function ai(b, dt) {
@@ -1566,16 +1653,18 @@ function tick(dt) {
                   sprint ||
                   (touch && options.autoSprint && Math.hypot(...stick) > 0.94)
                 ? 7.6
-                : 5) *
-      dt) /
+                : 5)) /
     Math.max(1, Math.hypot(x, z));
+  // Ease into and out of a run. Steering is weaker in the air.
+  const goalX = (x * Math.cos(yaw) + z * Math.sin(yaw)) * speed,
+    goalZ = (z * Math.cos(yaw) - x * Math.sin(yaw)) * speed;
+  const grip = waiting ? 1 : 1 - Math.exp(-dt * (altitude ? 2.5 : 12));
+  velX += (goalX - velX) * grip;
+  velZ += (goalZ - velZ) * grip;
+  if (!speed || (!x && !z && Math.hypot(velX, velZ) < 0.05)) velX = velZ = 0;
   const oldX = player.x,
     oldZ = player.z;
-  move(
-    player,
-    (x * Math.cos(yaw) + z * Math.sin(yaw)) * speed,
-    (z * Math.cos(yaw) - x * Math.sin(yaw)) * speed,
-  );
+  move(player, velX * dt, velZ * dt);
   if (!net && !waiting) collectLoot();
   const distance = Math.hypot(player.x - oldX, player.z - oldZ);
   if (!waiting) selfSteps(distance, dt);
@@ -1583,27 +1672,39 @@ function tick(dt) {
   vertical -= dt * 10;
   altitude = Math.max(0, altitude + vertical * dt);
   if (!altitude) vertical = 0;
-  player.eye =
-    player.base +
-    (stance === "stand" ? 1.55 : stance === "crouch" ? 1.06 : 0.59) +
-    altitude;
-  cam.position.set(player.x, player.eye, player.z);
+  eyeLevel = T.MathUtils.damp(eyeLevel, eyeLevels[stance], 13, dt);
+  player.eye = player.base + eyeLevel + altitude;
+  const pace = distance / dt;
+  cam.position.set(
+    player.x,
+    player.eye +
+      (zoom || altitude || player.down
+        ? 0
+        : Math.sin(walk) * 0.0035 * Math.min(7, pace)),
+    player.z,
+  );
   for (const id of ["crouch", "prone", "sprint"])
     $(id).classList.toggle("on", id === "sprint" ? sprint : stance === id);
   if (reload > 0 || aimingNova) zoom = false;
   recoil.step(dt, zoom ? power[equipped[kit[slot]]] : 1);
   cam.rotation.set(pitch + recoil.y, yaw + recoil.x, 0, "YXZ");
-  cam.fov = zoom
-    ? (2 *
-        Math.atan(Math.tan((36 * pi) / 180) / power[equipped[kit[slot]]]) *
-        180) /
-      pi
-    : 72;
+  cam.fov = T.MathUtils.damp(
+    cam.fov,
+    zoom
+      ? (2 *
+          Math.atan(Math.tan((36 * pi) / 180) / power[equipped[kit[slot]]]) *
+          180) /
+          pi
+      : 72,
+    24,
+    dt,
+  );
   if (large) scene.fog.density = zoom ? 0.00125 : 0.00235;
   crawlView(distance, dt);
   cam.updateProjectionMatrix();
   cam.updateMatrixWorld();
   cool -= dt;
+  heat = Math.max(0, heat - dt * 2.2);
   hit -= dt;
   damage = Math.max(0, damage - dt * 1.8);
   warning -= dt;
@@ -1622,14 +1723,23 @@ function tick(dt) {
   tap = false;
   gun.visible = !waiting && !zoom && !aimingNova;
   const cycle = reload > 0 ? Math.sin((pi * reload) / reloadTime[slot]) : 0;
+  // Carry the weapon low while sprinting and raise it as soon as you fire.
+  lowered = T.MathUtils.damp(
+    lowered,
+    pace > 6 && cool <= 0 && reload <= 0 ? 1 : 0,
+    cool > 0 ? 30 : 9,
+    dt,
+  );
   gun.position.set(
-    (cam.aspect < 1 ? 0.142 : 0.26) - cycle * 0.075,
-    -0.31 + Math.sin(walk) * 0.012 - cycle * 0.095,
+    (cam.aspect < 1 ? 0.142 : 0.26) -
+      cycle * 0.075 +
+      Math.cos(walk * 0.5) * 0.002 * Math.min(7, pace),
+    -0.31 + Math.sin(walk) * 0.012 - cycle * 0.095 - lowered * 0.05,
     -0.06 + recoil.view * 0.085,
   );
   gun.rotation.set(
-    cycle * 0.33 + recoil.view * 0.078,
-    0.13 + cycle * 0.21,
+    cycle * 0.33 + recoil.view * 0.078 - lowered * 0.16,
+    0.13 + cycle * 0.21 + lowered * 0.42,
     -cycle * 0.65 + recoil.x * 7,
   );
   flash.visible =
@@ -1668,6 +1778,15 @@ function tick(dt) {
     }
   }
   impacts.step(dt);
+  const gap = Math.round(
+    clamp(
+      (Math.tan(shotCone()) / Math.tan((cam.fov * pi) / 360)) * innerHeight * 0.5,
+      6,
+      46,
+    ),
+  );
+  if (gap !== shownGap)
+    $("reticle").style.setProperty("--gap", (shownGap = gap) + "px");
   updateActorDetail();
   showCrawlers(dt);
   drawHud(count);
@@ -1694,7 +1813,8 @@ function tick(dt) {
           : Math.max(2, count + remainingEntrants()),
     );
 }
-let last = performance.now();
+let last = performance.now(),
+  shownGap;
 function frame(now) {
   requestAnimationFrame(frame);
 
@@ -2010,6 +2130,7 @@ const applyPreferences = preferences(() => {
     ),
   );
   renderer.shadowMap.enabled = options.quality !== "low";
+  surfaceDetail();
   resize();
 });
 const onlineHub = initHub(
@@ -2023,6 +2144,10 @@ const onlineHub = initHub(
       packs: 0,
       picked: 0,
       shots: room.players[room.id].shots,
+      heads: room.players[room.id].heads || 0,
+      // Shots stay queued until the server has answered for them.
+      queue: [],
+      shotSeq: room.players[room.id].shotSeq || 0,
       hits: 0,
     };
     start(saved);
@@ -2138,7 +2263,11 @@ function updateOnline(r) {
   }
   if (p.shots > net.shots) showServerShot(p, true);
   net.shots = p.shots;
-  if (p.hits > net.hits) hit = 0.19;
+  if (p.hits > net.hits) {
+    hit = 0.19;
+    markHit((p.heads || 0) > net.heads);
+  }
+  net.heads = p.heads || 0;
   if (p.kills > kills) {
     warning = 2.4;
     beep(1200, 0.3);
@@ -2198,9 +2327,8 @@ function updateOnline(r) {
 }
 async function sync(session) {
   if (net !== session || mode === "over") return;
-  const shot = net.shot;
+  const shots = [...session.queue];
   const toss = net.toss;
-  net.shot = null;
   try {
     const sent = performance.now();
     const heal = session.heal;
@@ -2218,9 +2346,11 @@ async function sync(session) {
       base: toss?.base ?? player.base,
       y: toss?.y ?? player.eye ?? 1.55,
       yaw: toss?.yaw ?? yaw,
-      shot,
+      shots,
     });
     if (net !== session) return;
+    const sentUpTo = shots.at(-1)?.n ?? 0;
+    session.queue = session.queue.filter((s) => s.n > sentUpTo);
     if (r.left) {
       suspendMatch();
       clearSave(true);
@@ -3235,7 +3365,7 @@ function buildViewWeapon(g, variant) {
     metal = 0x42484c,
     black = 0x13191e,
     wear = 0x747875,
-    trim = [0xd17829, 0x6a8a97, 0x28c4a1, 0xb94b41][variant];
+    trim = [0x6e5638, 0x4f5b63, 0x3f5750, 0x643f39][variant];
   const block = (color, x, y, z, w, h, d, parent = g) =>
     shape(parent, color, x, y, z, w, h, d, bevel);
   function tube(parent, c, x, y, z, r, d) {
@@ -3320,19 +3450,24 @@ function buildViewWeapon(g, variant) {
     block(metal, 0, 0.019, -0.26, 0.168, 0.106, 0.33);
   }
   batch(g);
+  const fabrics = [0x45433d, 0x35312b, 0x242323, 0x4a433a];
   for (const m of g.children) {
     const color = m.material.color.getHex();
     if ([trim, frame, metal].includes(color)) {
       m.userData.base = color;
       m.userData.accent = color === trim;
-      m.material = m.material.clone();
     }
+    weaponFinish(m, fabrics.includes(color));
+    // Skins recolor each weapon separately.
+    m.material.color = m.material.color.clone();
   }
+  // Slim the receiver and sights to rifle proportions.
+  g.scale.set(0.74, 0.88, 1.06);
   const attachment = group(g);
   attachment.name = "optics";
   for (let type = 0; type < 3; type++) {
     const o = group(attachment);
-    block(black, 0, 0.107, -0.354, 0.145, 0.037, 0.194, o);
+    block(black, 0, 0.104, -0.354, 0.1, 0.026, 0.13, o);
     if (type === 2) {
       for (const [z, r, d, c] of [
         [-0.353, 0.125, 0.354, frame],
@@ -3348,25 +3483,27 @@ function buildViewWeapon(g, variant) {
       shape(o, black, 0, 0.269, -0.339, 0.081, 0.071, 0.081, cylinder);
       shape(o, metal, 0, 0.302, -0.339, 0.084, 0.011, 0.084, cylinder);
     } else {
-      const w = type ? 0.087 : 0.061,
-        y = type ? 0.246 : 0.223;
+      const w = type ? 0.07 : 0.05,
+        y = type ? 0.226 : 0.206;
       for (const s of [-1, 1])
         block(
           frame,
           s * w,
           (0.121 + y) / 2,
           -0.355,
-          0.019,
+          0.011,
           y - 0.109,
-          0.085,
+          0.055,
           o,
         );
-      block(frame, 0, y, -0.355, w * 2 + 0.01, 0.018, 0.085, o);
+      block(frame, 0, y, -0.355, w * 2 + 0.01, 0.011, 0.055, o);
       block(trim, 0, 0.127, -0.317, 0.042, 0.007, 0.008, o);
       if (!type)
-        shape(o, 0xff4220, 0, 0.171, -0.352, 0.008, 0.008, 0.008, ellipsoid);
+        shape(o, 0xff4220, 0, 0.164, -0.352, 0.006, 0.006, 0.006, ellipsoid);
     }
     batch(o);
+    for (const m of o.children)
+      if (m.material.color.getHex() !== 0xff4220) weaponFinish(m, false);
   }
 }
 function styleRig(model, suit = 0, finish = 0, key = 0) {

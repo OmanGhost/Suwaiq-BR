@@ -302,10 +302,10 @@ dialog .gold {
   background: white;
   box-shadow:
     0 0 3px black,
-    0 11px white,
-    0 -11px white,
-    11px 0 white,
-    -11px 0 white;
+    0 var(--gap, 11px) white,
+    0 calc(-1 * var(--gap, 11px)) white,
+    var(--gap, 11px) 0 white,
+    calc(-1 * var(--gap, 11px)) 0 white;
 }
 #hit {
   background: none;
@@ -315,6 +315,9 @@ dialog .gold {
   margin-top: -15px;
   border: 4px dashed var(--gold);
   opacity: 0;
+}
+#hit.head {
+  border-color: #ff4530;
 }
 #damage,
 #scope {

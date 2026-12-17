@@ -110,10 +110,43 @@ function clearDistance($o,$d,$max){
  foreach(arena()['boxes'] as $box)$max=intersectBox($o,$d,$box,$max);
  return $max;
 }
-function fireShot(&$players,$id,$shot,$now){
+// Body zones and range falloff. Keep aligned with realism.js.
+function shotZone($o,$d,$v){
+ $base=$v['base']??0;
+ $x=$v['x']-$o[0];$y=$v['y']+.25-$o[1];$z=$v['z']-$o[2];
+ $along=$x*$d[0]+$y*$d[1]+$z*$d[2];
+ if(hypot(hypot($x-$d[0]*$along,$y-$d[1]*$along),$z-$d[2]*$along)<=.2)return 'head';
+ return $v['y']-$base>1.3&&$o[1]+$d[1]*$along<$base+.8?'leg':'body';
+}
+function shotDamage($slot,$zone,$range){
+ [$near,$far,$least]=[[100,300,.75],[0,0,1],[40,120,.6],[150,400,.85]][$slot];
+ $fade=$far?1-(1-$least)*min(1,max(0,($range-$near)/($far-$near))):1;
+ return (int)round([26,105,17,48][$slot]*$fade*($zone==='head'?[2.3,2.5,1.9,2.35][$slot]:($zone==='leg'?.75:1)));
+}
+// One request carries every shot since the previous one. Each shot takes its turn
+// on a clock that may only reach back as far as the gap between the two requests.
+function fireShots(&$players,$id,$in,$now){
  $p=&$players[$id];
+ $shots=$in['shots']??(isset($in['shot'])?[$in['shot']]:[]);
+ if(!is_array($shots))return;
+ $reach=min(1,max(.25,$now-($p['synced']??$now)+.1));
+ foreach(array_slice($shots,0,12) as $shot){
+ if(!is_array($shot)||!is_numeric($shot['yaw']??null)||!is_numeric($shot['pitch']??null))continue;
+ if(!is_finite((float)$shot['yaw'])||!is_finite((float)$shot['pitch']))continue;
+ // Numbered shots can be resent safely after a failed request.
+ if(isset($shot['n'])){
+ if((int)$shot['n']<=($p['shotSeq']??0))continue;
+ $p['shotSeq']=(int)$shot['n'];
+ }
+ $at=max($p['fireAt']??0,$now-$reach);
+ if($at>$now)continue;
  $slot=max(0,min(3,(int)($shot['slot']??0)));
- if($now-$p['lastShot']<[.078,.94,.065,.30][$p['slot']])return;
+ $p['fireAt']=$at+[.078,.94,.065,.30][$slot];
+ fireShot($players,$id,$slot,$shot,$now);
+ }
+}
+function fireShot(&$players,$id,$slot,$shot,$now){
+ $p=&$players[$id];
  $p['slot']=$slot;$p['lastShot']=$now;$p['shots']++;
  $yaw=(float)$shot['yaw'];$pitch=(float)$shot['pitch'];
  $o=[$p['x'],$p['y'],$p['z']];
@@ -126,10 +159,12 @@ function fireShot(&$players,$id,$shot,$now){
  }
  // Keep only the latest accepted shot for each player's visual feedback.
  $kind=$target===null?null:($players[$target]['armor']>0?'armor':'player');
- $p['shotFX']=[$o,$d,$range,$kind,$target];
+ $zone=$target===null?null:shotZone($o,$d,$players[$target]);
+ $p['shotFX']=[$o,$d,$range,$kind,$target,$zone];
  if($target===null)return;
- $p['hits']++;$v=&$players[$target];$v['hurt']=$now;
- $power=[26,105,17,48][$slot];$absorb=min($power,$v['armor']);$v['armor']-=$absorb;
+ $p['hits']++;if($zone==='head')$p['heads']=($p['heads']??0)+1;
+ $v=&$players[$target];$v['hurt']=$now;
+ $power=shotDamage($slot,$zone,$range);$absorb=min($power,$v['armor']);$v['armor']-=$absorb;
  $v['hp']=max(0,$v['hp']-$power+$absorb);
  if(!$v['hp']){
  defeat($players,$target,$id,['VIPER','TALON','PULSE','EMBER'][$slot],$now);
@@ -196,7 +231,7 @@ function advanceRound(&$r,$id,$in,$now){
  $r['events'][]=['id'=>$id.'-'.$toss['id'],'owner'=>$id,'kind'=>$kind,'at'=>$elapsed,'base'=>$p['base']??0,'sy'=>$p['y'],'yaw'=>$angle,'delay'=>$kind?1.2:8,'sx'=>$p['x'],'sz'=>$p['z'],'x'=>$p['x']+$dx*$len,'z'=>$p['z']+$dz*$len];
  }
  }
- if(isset($in['shot']))fireShot($players,$id,$in['shot'],$now);
+ fireShots($players,$id,$in,$now);
  foreach(arena()['items'] as $i=>$item){
  [$x,$z,$kind]=$item;
  if(abs(($item[3]??0)-($p['base']??0))>1)continue;
@@ -209,6 +244,7 @@ function advanceRound(&$r,$id,$in,$now){
  $r['taken'][$i]=$id;$p['picked']++;$p['pickup']=['+30 AR / +5 SR','ARMOR','+1 MEDKIT'][$kind];
  }
  }
+ $p['synced']=$now;
  $r['events']??=[];
  foreach($r['events'] as &$event){
  if($event['kind']||isset($event['done'])||$elapsed<$event['at']+($event['delay']??8))continue;

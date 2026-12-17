@@ -34,6 +34,7 @@ const assets = [
   "crosshair.svg",
   "game.js",
   "feedback.js",
+  "realism.js",
   "globe.svg",
   "grain.svg",
   "hub.js",
@@ -63,7 +64,7 @@ const assets = [
   "x.svg",
 ];
 const prefix = "dustfall-" + self.registration.scope + "-";
-const version = prefix + "2.5.2";
+const version = prefix + "2.6.1";
 const index = new URL("index.html", self.registration.scope).href;
 const urls = new Set(
   assets.map((name) => new URL(name, self.registration.scope).href),

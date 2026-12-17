@@ -1,5 +1,6 @@
 ﻿import * as T from "./three.js";
 import { layout, roads, villages, randomStream } from "./erangle-layout.js";
+import { crown, softFoliage } from "./realism.js";
 const tau = 2 * Math.PI;
 function canvas(n) {
   const c = document.createElement("canvas");
@@ -331,6 +332,7 @@ export function buildErangle(root, world, shape, addLoot, boxes, houses) {
     material.customProgramCacheKey = () => (grass ? "grass" : "leaves");
     material.onBeforeCompile = (shader) => {
       shader.uniforms.windClock = windClock;
+      softFoliage(shader);
       shader.vertexShader =
         "uniform float windClock;\n" +
         shader.vertexShader.replace(
@@ -343,64 +345,65 @@ export function buildErangle(root, world, shape, addLoot, boxes, houses) {
     };
     return material;
   }
+  const leafMap = canopy(rng);
   const bark = instances(
     new T.CylinderGeometry(0.24, 0.5, 1, 6),
     new T.MeshLambertMaterial(),
     data.trees.length,
   );
   const leaves = instances(
-    new T.PlaneGeometry(),
+    crown(rng),
     sway(
       new T.MeshLambertMaterial({
-        map: canopy(rng),
+        map: leafMap,
+        vertexColors: true,
         alphaTest: 0.42,
         side: T.DoubleSide,
       }),
       false,
     ),
-    data.trees.length * 6,
+    data.trees.filter((t) => !t[3]).length,
   );
   const pine = instances(
-    new T.ConeGeometry(0.5, 1, 8),
-    new T.MeshLambertMaterial({ flatShading: true }),
-    data.trees.length * 4,
+    crown(rng, true),
+    sway(
+      new T.MeshLambertMaterial({
+        map: leafMap,
+        vertexColors: true,
+        alphaTest: 0.42,
+        side: T.DoubleSide,
+      }),
+      false,
+    ),
+    data.trees.filter((t) => t[3]).length,
   );
   for (const [x, z, h, isPine] of data.trees) {
     bark(x, h * 0.34, z, 0.76, h * 0.68, 0.76, 0x52432e);
     if (isPine) {
-      for (let j = 0; j < 4; j++) {
-        const w = h * (0.47 - 0.071 * j);
-        pine(
-          x,
-          h * (0.4 + j * 0.14),
-          z,
-          w,
-          h * 0.41,
-          w,
-          [0x274638, 0x315642, 0x39624a, 0x486f48][j],
-          rng(),
-        );
-      }
+      pine(
+        x,
+        h * 0.58,
+        z,
+        h * 0.52,
+        h * 0.8,
+        h * 0.52,
+        [0x4f7355, 0x5a7d59, 0x64855d][Math.floor(rng() * 3)],
+        rng() * tau,
+      );
     } else {
       const tone = [0x577f35, 0x779331, 0x427033, 0x688c3b][
         Math.floor(rng() * 4)
       ];
-      for (let i = 0; i < 3; i++) {
-        const a = (i * tau) / 3,
-          dx = Math.sin(a) * h * 0.13,
-          dz = Math.cos(a) * h * 0.13;
-        for (const angle of [a, a + Math.PI / 2])
-          leaves(
-            x + dx,
-            h * (0.64 + i * 0.065),
-            z + dz,
-            h * 0.54,
-            h * 0.5,
-            1,
-            tone,
-            angle,
-          );
-      }
+      leaves(
+        x,
+        h * 0.7,
+        z,
+        h * (0.72 + rng() * 0.16),
+        h * (0.68 + rng() * 0.12),
+        h * (0.72 + rng() * 0.16),
+        tone,
+        rng() * tau,
+      );
     }
   }
   // Distant ridges beyond the shoreline.
@@ -452,10 +455,24 @@ export function buildErangle(root, world, shape, addLoot, boxes, houses) {
       3,
     ),
   );
-  blade.computeVertexNormals();
+  // Upright normals match the ground. Dark roots seat each tuft in the soil.
+  blade.setAttribute(
+    "normal",
+    new T.Float32BufferAttribute(Array(6).fill([0, 1, 0]).flat(), 3),
+  );
+  blade.setAttribute(
+    "color",
+    new T.Float32BufferAttribute(
+      [0.45, 0.45, 1.1, 0.45, 0.45, 1.1].flatMap((n) => [n, n, n]),
+      3,
+    ),
+  );
   const grass = new T.InstancedMesh(
     blade,
-    sway(new T.MeshLambertMaterial({ side: T.DoubleSide }), true),
+    sway(
+      new T.MeshLambertMaterial({ side: T.DoubleSide, vertexColors: true }),
+      true,
+    ),
     13000,
   );
   grass.frustumCulled = false;
