@@ -9,7 +9,7 @@ export async function api(action, data = {}) {
   const res = await fetch("api.php", {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-Dustfall": "1" },
-    body: JSON.stringify({ action, ...data }),
+    body: JSON.stringify({ action, gz: 1, ...data }),
     signal: AbortSignal.timeout(4500),
   });
   if (!res.ok || !res.headers.get("content-type")?.includes("application/json"))

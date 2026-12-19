@@ -1,10 +1,17 @@
 <?php
 declare(strict_types=1);
 ini_set('display_errors','0');
-ini_set('zlib.output_compression','1');
 header('Content-Type: application/json');
 header('Cache-Control: no-store');
-function send($payload){echo json_encode($payload,JSON_THROW_ON_ERROR);exit;}
+// The game asks for compression in the request body, because hosting proxies can drop Accept-Encoding.
+function send($payload){
+ $body=json_encode($payload,JSON_THROW_ON_ERROR);
+ if(!empty($GLOBALS['in']['gz'])&&strlen($body)>600&&function_exists('gzencode')&&!ini_get('zlib.output_compression')){
+ header('Content-Encoding: gzip');
+ $body=gzencode($body,1);
+ }
+ echo $body;exit;
+}
 function fail($msg){global $db;if(isset($db)&&$db->inTransaction())$db->rollBack();send(['error'=>$msg]);}
 function query($sql,...$args){global $db;$s=$db->prepare($sql);$s->execute($args);return $s;}
 set_exception_handler(function($e){error_log($e->getMessage());fail('Game server unavailable. Check the database and retry.');});

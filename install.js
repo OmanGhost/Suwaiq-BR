@@ -57,6 +57,21 @@ function followDownload() {
     else if (worker.state === "redundant") showResult("CHECK FAILED");
   });
 }
+const current = document.getElementById("version").textContent.slice(2);
+// A new address each time skips old copies saved by the browser or the hosting.
+async function latestRelease() {
+  const res = await fetch("sw.js?t=" + Date.now(), { cache: "no-store" });
+  const release = res.ok && (await res.text()).match(/"(\d+\.\d+\.\d+)"/)?.[1];
+  if (!release) throw Error("Update check failed");
+  return release;
+}
+async function findUpdate() {
+  const latest = await latestRelease();
+  if (!registration || latest !== current)
+    registration = await navigator.serviceWorker.register(
+      "./sw.js?v=" + latest,
+    );
+}
 update.onclick = async () => {
   if (registration?.waiting) {
     restarting = true;
@@ -67,19 +82,13 @@ update.onclick = async () => {
   showUpdate("CHECKING…", true);
   try {
     if (registration) {
-      await registration.update();
+      await findUpdate();
       if (registration.waiting) showUpdate("UPDATE NOW");
-      else if (!registration.installing) showResult("UP TO DATE");
+      else if (registration.installing) followDownload();
+      else showResult("UP TO DATE");
       return;
     }
-    // Without offline files, compare the page on the server instead.
-    const page = await fetch("index.html", { cache: "no-store" });
-    if (!page.ok) throw Error("Update check failed");
-    const latest = new DOMParser()
-      .parseFromString(await page.text(), "text/html")
-      .getElementById("version")?.textContent;
-    if (latest && latest !== document.getElementById("version").textContent)
-      location.reload();
+    if ((await latestRelease()) !== current) location.reload();
     else showResult("UP TO DATE");
   } catch {
     showResult("CHECK FAILED");
@@ -91,9 +100,15 @@ if ("serviceWorker" in navigator) {
       location.reload();
   });
   navigator.serviceWorker
-    .register("./sw.js")
-    .then((found) => {
+    .getRegistration()
+    .then(async (found) => {
       registration = found;
+      try {
+        await findUpdate();
+      } catch (error) {
+        // Offline with the game already saved is fine.
+        if (!registration) throw error;
+      }
       registration.addEventListener("updatefound", followDownload);
       if (registration.waiting) showUpdate("UPDATE NOW");
       else followDownload();

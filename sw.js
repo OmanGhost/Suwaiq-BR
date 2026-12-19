@@ -65,7 +65,8 @@ const assets = [
   "x.svg",
 ];
 const prefix = "dustfall-" + self.registration.scope + "-";
-const version = prefix + "2.11.0";
+const release = "2.11.1";
+const version = prefix + release;
 const index = new URL("index.html", self.registration.scope).href;
 const urls = new Set(
   assets.map((name) => new URL(name, self.registration.scope).href),
@@ -75,8 +76,13 @@ self.addEventListener("install", (event) => {
     caches
       .open(version)
       .then((cache) =>
-        cache.addAll(
-          [...urls].map((url) => new Request(url, { cache: "reload" })),
+        Promise.all(
+          [...urls].map(async (url) => {
+            // The release in the address skips old copies saved by the hosting.
+            const res = await fetch(url + "?v=" + release, { cache: "reload" });
+            if (!res.ok) throw Error("Download failed: " + url);
+            await cache.put(url, res);
+          }),
         ),
       ),
   );

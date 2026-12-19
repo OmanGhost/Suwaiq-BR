@@ -1,4 +1,4 @@
-# Suwaiq BR 2.11.0
+# Suwaiq BR 2.11.1
 
 ## Gunplay
 
@@ -99,7 +99,7 @@ Use PHP 8.2 with pdo_mysql and GD. Create a MySQL database and a user with all p
 
     php setup.php hosting DATABASE USER
 
-It creates the tables and saves the connection in dustfall-db/game.php, two folders above the game. With the game in ~/public_html/example.com that is ~/dustfall-db/game.php, outside the web folder. Updates can replace every game file, including api.php, because no settings are stored in them.
+It creates the tables and saves the connection in dustfall-db/game.php, two folders above the game. With the game in ~/public_html/example.com that is ~/dustfall-db/game.php, outside the web folder. Updates can replace every game file, including api.php, because no settings are stored in them. The lobby's update check works even if the hosting caches old files.
 
 ## Controls
 
