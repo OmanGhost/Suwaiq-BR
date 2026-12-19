@@ -1,6 +1,7 @@
 import { selectedMode, modeLabel, selectedMap, mapName } from "./maps.js";
 import { ar, t } from "./i18n.js";
 import { initProfile, photoKey } from "./profile.js";
+import { createVoice } from "./voice.js";
 const $ = (id) => document.getElementById(id);
 export async function api(action, data = {}) {
   if (!navigator.onLine)
@@ -18,7 +19,35 @@ export async function api(action, data = {}) {
   if (state.error) throw Error(state.error);
   return state;
 }
-export function initHub(enter, prepare, offerRejoin) {
+export const voice = createVoice(async () => (await api("ice")).ice);
+// The microphone and speaker buttons in the room and in the match.
+export function voiceButtons(mic, speaker, labels = false) {
+  function draw() {
+    const set = (button, on, icon, text) => {
+      button.classList.toggle("on", on);
+      button.setAttribute("aria-pressed", on);
+      button.querySelector("img").src = icon;
+      if (labels) button.querySelector("span").textContent = t(text);
+    };
+    set(
+      mic,
+      voice.mic,
+      voice.mic ? "mic.svg" : "mic-off.svg",
+      voice.mic ? "MIC ON" : "MIC OFF",
+    );
+    set(
+      speaker,
+      voice.speaker,
+      voice.speaker ? "volume-2.svg" : "volume-x.svg",
+      voice.speaker ? "SPEAKER ON" : "SPEAKER OFF",
+    );
+  }
+  mic.onclick = () => voice.toggleMic();
+  speaker.onclick = () => voice.toggleSpeaker();
+  voice.onChange(draw);
+  draw();
+}
+export function initHub(enter, prepare, offerRejoin, showCard) {
   const hub = $("hub");
   let me,
     room,
@@ -26,6 +55,15 @@ export function initHub(enter, prepare, offerRejoin) {
     playing = false,
     rev = 0;
   const waiting = [];
+  voiceButtons($("micButton"), $("speakerButton"), true);
+  $("voiceBar").hidden = !voice.supported;
+  voice.onChange(() => drawRoom());
+  $("roster").onclick = (e) => {
+    const id = +e.target.closest("[data-id]")?.dataset.id;
+    if (!id) return;
+    if (id === me.id) $("editName").click();
+    else showCard(id, room);
+  };
   function setBusy(value) {
     busy = value;
     for (const selector of [
@@ -133,7 +171,12 @@ export function initHub(enter, prepare, offerRejoin) {
         label = document.createElement("div"),
         status = document.createElement("small");
       row.className = "entry";
-      label.textContent = f.nickname;
+      const name = document.createElement("button");
+      name.type = "button";
+      name.className = "nameLink";
+      name.textContent = f.nickname;
+      name.onclick = () => showCard(f.id, member ? room : null);
+      label.append(name);
       status.textContent = invited
         ? t("GAME INVITE")
         : member
@@ -202,6 +245,37 @@ export function initHub(enter, prepare, offerRejoin) {
       );
     }
   }
+  let rosterKey;
+  function drawRoster() {
+    $("roster").replaceChildren();
+    for (const [key, p] of Object.entries(room.players)) {
+      const id = +key,
+        row = document.createElement("div"),
+        name = document.createElement("button"),
+        role = document.createElement("span"),
+        { mic, link } = voice.status(id);
+      row.className = "entry";
+      name.type = "button";
+      name.className = "nameLink";
+      name.dataset.id = id;
+      name.textContent =
+        (p.team ? "T" + p.team + " · " : "") +
+        p.name +
+        (id === me.id ? "  (" + t("YOU") + ")" : "");
+      role.textContent = id === room.host ? t("HOST") : t("READY");
+      row.append(name);
+      if (link !== "off" || mic) {
+        const sign = document.createElement("img");
+        sign.className = "voiceSign";
+        sign.dataset.voice = id;
+        sign.src = mic ? "mic.svg" : "mic-off.svg";
+        sign.alt = t(mic ? "MIC ON" : "MIC OFF");
+        row.append(sign);
+      }
+      row.append(role);
+      $("roster").append(row);
+    }
+  }
   function drawRoom() {
     $("noRoom").hidden = !!room;
     $("roomView").hidden = !room;
@@ -211,19 +285,29 @@ export function initHub(enter, prepare, offerRejoin) {
     $("swapTeam").hidden = !room.players[me.id]?.team;
     $("swapTeam").textContent = ar ? "تبديل الفريق" : "SWITCH TEAM";
     $("roomCode").textContent = room.code;
-    $("roster").replaceChildren();
-    for (const [id, p] of Object.entries(room.players)) {
-      const row = document.createElement("div");
-      row.className = "entry";
-      row.textContent =
-        (p.team ? "T" + p.team + " · " : "") +
-        p.name +
-        (+id === me.id ? "  (" + t("YOU") + ")" : "");
-      const role = document.createElement("span");
-      role.textContent = +id === room.host ? t("HOST") : t("READY");
-      row.append(role);
-      $("roster").append(row);
+    const note =
+      voice.problem ||
+      (Object.keys(room.players).some(
+        (id) => +id !== me.id && voice.status(+id).link === "fail",
+      )
+        ? "Voice could not connect to every player."
+        : "");
+    $("voiceNote").textContent = t(note);
+    const rows = Object.entries(room.players).map(([id, p]) => [
+      id,
+      p.name,
+      p.team,
+      +id === room.host,
+      voice.status(+id),
+    ]);
+    // Redraw only after a change, so a tap on a name is never lost.
+    const look = JSON.stringify([room.code, rows]);
+    if (look !== rosterKey) {
+      rosterKey = look;
+      drawRoster();
     }
+    for (const sign of $("roster").querySelectorAll(".voiceSign"))
+      sign.classList.toggle("talking", voice.talking(+sign.dataset.voice));
     const host = room.host === me.id,
       ready = Object.keys(room.players).length >= 2;
     $("inviteFriends").hidden =
@@ -258,12 +342,13 @@ export function initHub(enter, prepare, offerRejoin) {
         data.map = selectedMap();
         data.format = selectedMode();
       }
-      let state = await api(action, data);
+      let state = await api(action, { ...data, voice: voice.outgoing() });
       if (ticket !== rev || playing) return;
       if (state.nickname) {
         me = state;
         localStorage.dustConnected = "yes";
-        if (me.room && hub.open) state = await api("room");
+        if (me.room && hub.open) 
+          state = await api("room", { voice: voice.outgoing() });
         else if (!me.room) room = null;
       }
       if (ticket !== rev || playing) return;
@@ -272,6 +357,7 @@ export function initHub(enter, prepare, offerRejoin) {
         me.room = null;
       }
       if (state.code) {
+        voice.receive(state);
         room = state;
         me.room = state.code;
         if (["create", "join", "invite", "acceptInvite"].includes(action)) {
@@ -286,6 +372,7 @@ export function initHub(enter, prepare, offerRejoin) {
           return;
         }
       }
+      if (!room) voice.leave();
       drawFriends();
       drawRoom();
 
@@ -338,8 +425,15 @@ export function initHub(enter, prepare, offerRejoin) {
     }
   };
   if (localStorage.dustConnected) run();
-  let polling = false;
+  let polling = false,
+    polled = 0;
+  setInterval(() => {
+    if (room && hub.open) drawRoom();
+  }, 250);
   setInterval(async () => {
+    // Check more often while voice is connecting.
+    const quick = !!room && hub.open && voice.busy;
+    if (!quick && performance.now() - polled < 1450) return;
     if (
       polling ||
       busy ||
@@ -350,12 +444,14 @@ export function initHub(enter, prepare, offerRejoin) {
     )
       return;
     polling = true;
+    const full = performance.now() - polled >= 1450;
+    if (full) polled = performance.now();
     try {
-      await run("home", {}, true);
+      await run(full ? "home" : "room", {}, true);
     } finally {
       polling = false;
     }
-  }, 1500);
+  }, 375);
   async function reconnect(saved, discard = false) {
     while (busy) await new Promise((resolve) => waiting.push(resolve));
     if (playing) return false;
@@ -381,6 +477,7 @@ export function initHub(enter, prepare, offerRejoin) {
     }
   }
   function suspend() {
+    voice.leave();
     playing = false;
     room = null;
   }
@@ -388,6 +485,7 @@ export function initHub(enter, prepare, offerRejoin) {
     reconnect,
     suspend,
     async exit() {
+      voice.leave();
       playing = false;
       room = null;
       if (me) me.room = null;

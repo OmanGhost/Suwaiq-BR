@@ -1,4 +1,4 @@
-# Suwaiq BR 2.13.0
+# Suwaiq BR 2.14.0
 
 ## Gunplay
 
@@ -58,7 +58,7 @@ Each browser profile starts with 150 coins. A completed match awards 10 + 5 ? el
 
 Select the badge at the top left of the lobby or open Friends and select Profile. Your player ID stays the same when you change your name. Copy it to share with friends. Select a country to show its flag or select Not selected to clear it. Choose a JPG, PNG or WebP photo up to 10 MB. The game prepares a square 256-pixel preview and saves only the resized photo when you select Save Changes.
 
-Your name, country and photo are stored on the game server. The photo and country are visible in your own lobby and profile. Friends can find you by name or player ID. Your last saved profile is cached for offline viewing. Edits require a server connection. The level display uses the existing local XP, with five XP per level.
+Your name, country and photo are stored on the game server. Your name, player ID, country and photo are shown to friends, people with a pending friend request and players in your room. Friends can find you by name or player ID. Your last saved profile is cached for offline viewing. Edits require a server connection. The level display uses the existing local XP, with five XP per level.
 
 The profile schema is included in setup.php. On an older dedicated game database, run php migrate-profile.php once before using this version. The migration adds columns without resetting player IDs or friend links. The server needs PHP GD for photo uploads.
 
@@ -70,6 +70,16 @@ The profile schema is included in setup.php. On an older dedicated game database
 4. Open Friends, enter an exact name or player ID and select Add. The other player opens Friends and accepts. Select Invite next to an online friend to open a waiting room automatically. Invite Friends in the room lets you add more players. Keep the room open. Invitations expire after 60 seconds or when the sender leaves, the room fills or play starts. Recipients can join or decline in the lobby or Friends. Closing the room dialog leaves the room. Friends can also join directly from the list.
 5. Select Create Room and share the six-character code. Others can enter it under Online without first becoming friends. Keep the lobby open while waiting. The host selects Start Match. A five-second countdown precedes play. Click the scene on desktop to capture the mouse.
 6. The online match keeps running in the menu. Choose Rejoin Later for a short break. Choosing Leave Match forfeits the round. A disconnected player can return within two minutes if still alive. Each new round uses a new room.
+
+## Player card and voice chat
+
+Tap a name in the room, the friends list, the match player list or the match menu to open that player's card. Level and career stats are not shown because they are stored only on each player's own device.
+
+In an online room, turn on the speaker to listen and the microphone to talk. The microphone is always off until you turn it on. Everyone in the waiting room hears each other. In a team match, only teammates do. Open a player's card to mute them. In a match, T toggles the microphone and Y the speaker. Voice needs HTTPS or localhost.
+
+Sound goes directly between players' devices, so players in a voice chat can technically see each other's IP address. A public Google STUN server helps the devices find each other and also sees their addresses. Some mobile and company networks block direct connections and need a paid or self-hosted TURN relay. To add one, create dustfall-db/voice.php outside the web folder:
+
+    <?php return [['urls'=>'stun:stun.example.com'],['urls'=>'turn:turn.example.com:3478','username'=>'NAME','credential'=>'SECRET']];
 
 ## Local server
 

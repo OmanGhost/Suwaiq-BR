@@ -6,12 +6,12 @@ if (ar && Intl.DisplayNames) {
   for (const country of countries)
     country[1] = regions.of(country[0].toUpperCase()) || country[1];
 }
-const basePic = "icon-192.png";
+export const basePic = "icon-192.png";
 let cached = JSON.parse(localStorage.dustProfile || "null");
 export function photoKey() {
   return cached ? cached.id + ":" + cached.version : "";
 }
-function flag(el, code) {
+export function flag(el, code) {
   const i = countries.findIndex((c) => c[0] === code);
   el.hidden = i < 0;
   el.title = i < 0 ? "" : countries[i][1];

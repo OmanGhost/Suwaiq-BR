@@ -155,7 +155,7 @@
           <button id="install">INSTALL GAME</button>
           <button id="update" aria-live="polite">CHECK FOR UPDATE</button>
         </div>
-        <span id="version">V.2.13.0</span>
+        <span id="version">V.2.14.0</span>
       </footer>
     </section>
     <section id="hud" dir="ltr" hidden>
@@ -222,6 +222,22 @@
         title="Cycle sight (Q)"
       ></button>
 
+      <button
+        id="hudMic"
+        aria-label="Microphone (T)"
+        title="Microphone (T)"
+        hidden
+      >
+        <img src="mic-off.svg" alt="" />
+      </button>
+      <button
+        id="hudSpeaker"
+        aria-label="Voice speaker (Y)"
+        title="Voice speaker (Y)"
+        hidden
+      >
+        <img src="volume-x.svg" alt="" />
+      </button>
       <button
         id="nova"
         title="Hold G to preview, release to throw"
@@ -486,6 +502,14 @@
           </div>
           <small id="hostMap"></small><button id="swapTeam" hidden></button>
           <div id="roster"></div>
+          <div id="voiceBar">
+            <button id="micButton" type="button">
+              <img src="mic-off.svg" alt="" /><span></span></button
+            ><button id="speakerButton" type="button">
+              <img src="volume-x.svg" alt="" /><span></span>
+            </button>
+          </div>
+          <p id="voiceNote" role="status"></p>
           <button id="inviteFriends">
             <img src="user-plus.svg" alt="" />INVITE FRIENDS
           </button>
@@ -507,6 +531,31 @@
         <div id="friendList"></div>
       </div>
       <p class="error" id="hubError" role="status"></p>
+    </dialog>
+    <dialog id="whoCard" aria-labelledby="whoName">
+      <div class="row">
+        <h2>PLAYER CARD</h2>
+        <button id="whoClose" class="close" aria-label="Close">
+          <img src="x.svg" alt="" />
+        </button>
+      </div>
+      <div id="whoTop">
+        <img id="whoPhoto" class="playerPhoto" src="icon-192.png" alt="" />
+        <div>
+          <strong id="whoName"></strong>
+          <div class="badgeLine">
+            <i class="countryFlag" id="whoFlag" hidden></i
+            ><small id="whoCountry"></small>
+          </div>
+          <button id="whoCopy" title="Copy player ID">
+            ID <span id="whoId"></span><img src="copy.svg" alt="Copy" />
+          </button>
+        </div>
+      </div>
+      <div id="whoFacts"></div>
+      <button id="whoFriend" class="gold" hidden></button>
+      <button id="whoMute" hidden></button>
+      <p id="whoNote" role="status"></p>
     </dialog>
     <dialog id="installHelp">
       <h2>INSTALL SUWAIQ BR</h2>

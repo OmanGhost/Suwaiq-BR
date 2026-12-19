@@ -11,7 +11,8 @@ import {
   payout,
   icon,
 } from "./store.js";
-import { api, initHub } from "./hub.js";
+import { api, initHub, voice, voiceButtons } from "./hub.js";
+import { openCard, updateCard, closeCard, cardOpen } from "./card.js";
 import { createMotion } from "./motion.js";
 import { options, preferences } from "./options.js";
 import { createSoundBank } from "./audio.js";
@@ -155,11 +156,11 @@ const guide = ar
   ? "ابقَ داخل الدائرة البيضاء على الخريطة وكن آخر الناجين. اجمع الذخيرة والدروع والإسعافات بالمرور فوق الصناديق المضيئة. افتح الحقيبة للعلاج أو تغيير المنظار. اضغط مطولًا على G أو زر نوفا لمعاينة المسار، واسحب لتعديله ثم أفلت للرمي. يبدأ العد التنازلي من 8 ثوانٍ. استخدم H أو زر السحابة للدخان. تبدأ استعادة الصحة بعد 6 ثوانٍ.<br><br>" +
     (touch
       ? "تحرك بالعصا اليسرى واسحب يمين الشاشة للنظر. اضغط على أحد زري الإطلاق لإطلاق النار، والهدف للتقريب، والسهم الدائري للتلقيم. المس السلاح لتبديله واسم المنظار لتغييره. السهم المزدوج للركض والأزرار السفلية لتغيير الوضعية."
-      : "الحركة WASD • الركض Shift<br>النظر بالفأرة • إطلاق بالزر الأيسر • تقريب بالأيمن<br>التلقيم R • تبديل السلاح 1 أو 2 • القائمة Esc<br>الحقيبة B أو Tab • تغيير المنظار Q<br>القفز Space • الانحناء C • الانبطاح Z")
+      : "الحركة WASD • الركض Shift<br>النظر بالفأرة • إطلاق بالزر الأيسر • تقريب بالأيمن<br>التلقيم R • تبديل السلاح 1 أو 2 • القائمة Esc<br>الحقيبة B أو Tab • تغيير المنظار Q<br>الميكروفون T • مكبر الصوت Y<br>القفز Space • الانحناء C • الانبطاح Z")
   : "Be the last survivor. Stay inside the white circle on the map. Walk over glowing cases to collect ammo, armor or medkits. Open the backpack to use medkits or change sights. Hold G or the orbit button to preview Nova. Drag to adjust and release to throw. Nova counts down for eight seconds. H or the cloud button uses smoke. Health regenerates after 6 seconds.<br><br>" +
     (touch
       ? "Move with the left stick. Drag on the right to look. Hold the large crosshair to fire. Use either fire button. Tap the target to zoom, circular arrow to reload, or a weapon to switch. Tap the sight name to cycle sights. Double arrows toggle sprint. The lower buttons change stance."
-      : "WASD &nbsp; Move &nbsp; • &nbsp; Shift &nbsp; Sprint<br>Mouse &nbsp; Look &nbsp; • &nbsp; Left click &nbsp; Fire<br>Right click &nbsp; Zoom &nbsp; • &nbsp; R &nbsp; Reload<br>1 / 2 &nbsp; Switch weapons &nbsp; • &nbsp; Esc &nbsp; Menu<br>B / Tab &nbsp; Backpack &nbsp; • &nbsp; Q &nbsp; Cycle sights<br>Space &nbsp; Jump &nbsp; • &nbsp; C &nbsp; Crouch &nbsp; • &nbsp; Z &nbsp; Prone");
+      : "WASD &nbsp; Move &nbsp; • &nbsp; Shift &nbsp; Sprint<br>Mouse &nbsp; Look &nbsp; • &nbsp; Left click &nbsp; Fire<br>Right click &nbsp; Zoom &nbsp; • &nbsp; R &nbsp; Reload<br>1 / 2 &nbsp; Switch weapons &nbsp; • &nbsp; Esc &nbsp; Menu<br>B / Tab &nbsp; Backpack &nbsp; • &nbsp; Q &nbsp; Cycle sights<br>T &nbsp; Microphone &nbsp; • &nbsp; Y &nbsp; Speaker<br>Space &nbsp; Jump &nbsp; • &nbsp; C &nbsp; Crouch &nbsp; • &nbsp; Z &nbsp; Prone");
 $("help").onclick = () =>
   dialog(t("CONTROLS"), guide, t("GOT IT"), () => {}, false);
 $("full").onclick = async () => {
@@ -241,6 +242,17 @@ function pause() {
     ? t("REJOIN LATER · 2 MIN")
     : t("SAVE & EXIT");
   $("back").textContent = t("LEAVE MATCH");
+  if (net) {
+    const names = document.createElement("div");
+    names.id = "pausePlayers";
+    for (const [id, p] of humans(net.room)) {
+      const name = document.createElement("button");
+      name.textContent = p.name;
+      name.onclick = () => openCard(+id, net?.room, net?.rtt);
+      names.append(name);
+    }
+    $("description").prepend(names);
+  }
 }
 $("pauseBtn").onclick = pause;
 // Solo is saved and can be resumed. Online keeps running, so offer the choices.
@@ -257,6 +269,7 @@ document.onvisibilitychange = () => {
   if (document.hidden) pause();
 };
 function finish(rank) {
+  closeCard();
   clearSave(!!net);
   cancelNova();
   bag.close();
@@ -363,7 +376,11 @@ window.onkeydown = (e) => {
   }
   if (mode === "play" && e.code === "KeyQ" && !e.repeat)
     $("opticButton").click();
-  if (mode !== "play") return;
+  if (mode !== "play" || cardOpen()) return;
+  if (net && !e.repeat) {
+    if (e.code === "KeyT") $("hudMic").click();
+    if (e.code === "KeyY") $("hudSpeaker").click();
+  }
   if (e.code === "KeyF" && !e.repeat) toggleHelp();
   keys[e.code] = true;
   if (!e.repeat) {
@@ -2244,6 +2261,7 @@ const applyPreferences = preferences(() => {
 });
 const onlineHub = initHub(
   (room, saved) => {
+    closeCard();
     net = {
       room,
 
@@ -2277,6 +2295,7 @@ const onlineHub = initHub(
     prepareAudio();
   },
   () => offerMatch(true),
+  openCard,
 );
 function setupOnline(saved) {
   const { room, peers } = net;
@@ -2496,6 +2515,7 @@ async function sync(session) {
     const heal = session.heal;
     const request = api("sync", {
       link: session.link,
+      voice: voice.outgoing(),
       seq,
       ping: Math.round(session.rtt ?? 0),
       code: session.room.code,
@@ -2524,6 +2544,7 @@ async function sync(session) {
       unavailable();
       return;
     }
+    voice.receive(r);
     if (mode === "reconnecting") resume();
     session.error = "";
     session.last = performance.now();
@@ -2631,6 +2652,7 @@ function drawPlayers(state) {
   const list = $("playerList"),
     present = $("present");
   present.hidden = !state;
+  $("hudMic").hidden = $("hudSpeaker").hidden = !state || !voice.supported;
   if (!state) return (list.hidden = true);
   const { room } = state;
   let connected = 0;
@@ -2640,6 +2662,9 @@ function drawPlayers(state) {
     const ms = own ? state.rtt : p.ping;
     if (p.hp && !lost) connected++;
     return {
+      id: +id,
+      mic: voice.status(+id).mic,
+      talking: voice.talking(+id),
       name:
         (p.team ? "T" + p.team + " · " : "") +
         p.name +
@@ -2655,17 +2680,30 @@ function drawPlayers(state) {
     };
   });
   present.lastElementChild.textContent = connected + "/" + rows.length;
-  list.hidden = !(state.showList ?? room.now - room.start < 8);
+  // While the list is closed, it still shows who is talking.
+  const full = state.showList ?? room.now - room.start < 8;
+  state.full = full;
+  const visible = full ? rows : rows.filter((row) => row.talking);
+  list.hidden = !visible.length;
   // Pings change constantly, so refresh the text twice a second.
   if (list.hidden || performance.now() < (state.listAt || 0)) return;
   state.listAt = performance.now() + 500;
+  updateCard(room, state.rtt);
   list.replaceChildren(
-    ...rows.map(({ name, status, color }) => {
+    ...visible.map(({ id, name, status, color, mic, talking }) => {
       const row = document.createElement("div"),
         label = document.createElement("span"),
         value = document.createElement("b");
+      row.dataset.id = id;
       label.textContent = name;
-      value.textContent = status;
+      if (mic) {
+        const sign = document.createElement("img");
+        sign.className = talking ? "voiceSign talking" : "voiceSign";
+        sign.src = "mic.svg";
+        sign.alt = t("MIC ON");
+        label.prepend(sign);
+      }
+      value.textContent = full ? status : "";
       value.style.color = color;
       row.append(label, value);
       return row;
@@ -2674,11 +2712,25 @@ function drawPlayers(state) {
 }
 function togglePlayers() {
   if (!net) return;
-  net.showList = $("playerList").hidden;
+  net.showList = !net.full;
   net.listAt = 0;
   drawPlayers(net);
 }
 $("connection").onpointerdown = togglePlayers;
+$("playerList").onpointerdown = (e) => {
+  const id = +e.target.closest("[data-id]")?.dataset.id;
+  if (!id || !net) return;
+  e.preventDefault();
+  resetInput();
+  openCard(id, net.room, net.rtt);
+};
+voiceButtons($("hudMic"), $("hudSpeaker"));
+voice.onChange(() => {
+  if (net && mode === "play" && voice.problem) {
+    pickupText = t(voice.problem);
+    pickupUntil = time + 3;
+  }
+});
 const pingColor = (ms, lost) =>
   lost
     ? "#ff7667"
@@ -4351,6 +4403,7 @@ $("saveExit").onclick = () => {
   else $("saveExit").textContent = t("Save failed. Free device storage.");
 };
 function suspendMatch() {
+  closeCard();
   if (net) onlineHub.suspend();
   net = null;
   mode = "lobby";

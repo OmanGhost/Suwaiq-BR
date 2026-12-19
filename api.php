@@ -18,7 +18,7 @@ set_exception_handler(function($e){error_log($e->getMessage());fail('Game server
 if($_SERVER['REQUEST_METHOD']!=='POST'||($_SERVER['HTTP_X_DUSTFALL']??'')!=='1'||($_SERVER['CONTENT_LENGTH']??0)>140000)fail('Invalid request');
 $in=json_decode(file_get_contents('php://input'),true);
 $action=$in['action']??'';
-if($action!=='profile'&&($_SERVER['CONTENT_LENGTH']??0)>4096)fail('Invalid request');
+if($action!=='profile'&&($_SERVER['CONTENT_LENGTH']??0)>(empty($in['voice'])?4096:40000))fail('Invalid request');
 $now=microtime(true);
 require __DIR__.'/database.php';
 $db=gameDatabase();
@@ -111,7 +111,56 @@ if(in_array($action,['accept','remove'],true)){
  else query('DELETE FROM friends WHERE a=? AND b=?',$a,$b);
  home();
 }
+// Details of one player, only for friends, pending requests and people in the same room.
+if($action==='card'){
+ $other=(int)($in['id']??0);
+ $p=query('SELECT id,nickname,room,country,photo_version,seen>? AS online FROM players WHERE id=?',time()-12,$other)->fetch();
+ $link=$p?query('SELECT sender,accepted FROM friends WHERE a=? AND b=?',min($id,$other),max($id,$other))->fetch():false;
+ if(!$p||($other!==$id&&!$link&&(!$code||$p['room']!==$code)))fail('Details are only shown to friends and room members.');
+ $card=['me'=>$id,'id'=>(int)$p['id'],'nickname'=>$p['nickname'],'country'=>$p['country'],'photo_version'=>(int)$p['photo_version'],'online'=>(bool)$p['online'],
+  'friend'=>!$link?'no':($link['accepted']?'yes':((int)$link['sender']===$id?'sent':'asked'))];
+ if(($in['photo']??null)!==$card['photo_version']){
+   $data=query('SELECT photo FROM players WHERE id=?',$other)->fetchColumn();
+   $card['photo']=$data?'data:image/jpeg;base64,'.base64_encode($data):null;
+ }
+ send($card);
+}
+// Servers that help two devices find each other for voice chat. dustfall-db/voice.php can return your own list.
+if($action==='ice'){
+ $file=dirname(credentialsPath()).'/voice.php';
+ $list=is_file($file)?require $file:null;
+ send(['ice'=>is_array($list)?$list:[['urls'=>'stun:stun.l.google.com:19302']]]);
+}
 require __DIR__.'/match.php';
+// Voice setup messages wait here until their recipient confirms them. Sound never passes through the server.
+function voiceMail(&$r,$id,$in,$now){
+ $p=&$r['players'][$id];$mail=&$r['mail'];$mail??=[];
+ foreach($mail as $to=>$list){
+   $list=array_values(array_filter($list,fn($m)=>$now-$m['at']<30&&isset($r['players'][$to])));
+   if($list)$mail[$to]=$list;else unset($mail[$to]);
+ }
+ $voice=$in['voice']??null;
+ if(!is_array($voice))return;
+ if(!empty($voice['off'])){unset($p['voice'],$mail[$id]);return;}
+ $s=$voice['s']??null;
+ if(!is_string($s)||!preg_match('/^[a-z0-9]{6,40}$/D',$s))return;
+ $done=($p['voice']['s']??null)===$s?$p['voice']['g']:0;
+ $ack=(int)($voice['ack']??0);
+ if(isset($mail[$id])){
+   $mail[$id]=array_values(array_filter($mail[$id],fn($m)=>$m['i']>$ack));
+   if(!$mail[$id])unset($mail[$id]);
+ }
+ foreach(array_slice(is_array($voice['out']??null)?$voice['out']:[],0,4) as $m){
+   if(!is_array($m))continue;
+   $n=(int)($m['n']??0);$to=(int)($m['to']??0);$d=$m['d']??null;
+   if($n<=$done)continue;
+   $done=$n;
+   if($to<=0||$to===$id||!isset($r['players'][$to])||!is_string($d)||strlen($d)>8000||count($mail[$to]??[])>=16)continue;
+   $r['mailSeq']=($r['mailSeq']??0)+1;
+   $mail[$to][]=['i'=>$r['mailSeq'],'from'=>$id,'at'=>$now,'d'=>$d];
+ }
+ $p['voice']=['s'=>$s,'m'=>empty($voice['m'])?0:1,'g'=>$done];
+}
 $db->beginTransaction();
 $code=query('SELECT room FROM players WHERE id=? FOR UPDATE',$id)->fetchColumn();
 $sending=$action==='invite';
@@ -177,7 +226,7 @@ if($joining||$creating){
 }
 $left=$action==='leave'||!isset($players[$id]);
 if($left){
- unset($r['invites'][$id]);
+ unset($r['invites'][$id],$r['mail'][$id],$players[$id]['voice']);
  if($r['phase']==='waiting')unset($players[$id]);
  elseif(!empty($players[$id]['hp'])&&$r['phase']==='playing'){
  $players[$id]['hp']=0;$players[$id]['death']=['by'=>null,'cause'=>'LEFT','at'=>$now];
@@ -186,6 +235,7 @@ if($left){
  query('UPDATE players SET room=NULL WHERE id=?',$id);
 }else{
  $players[$id]['seen']=$now;
+ voiceMail($r,$id,$in,$now);
  if($action==='swap'&&$r['phase']==='waiting'&&!empty($r['size'])){
  $dest=3-$players[$id]['team'];
  if(count(array_filter($players,fn($a)=>$a['team']===$dest))>=$r['size'])fail('Team is full.');
@@ -220,5 +270,7 @@ if($players)query('UPDATE rooms SET state=?,touched=? WHERE code=?',json_encode(
 else query('DELETE FROM rooms WHERE code=?',$code);
 $db->commit();
 $r['sentInvites']=array_keys($r['invites'][$id]??[]);
-unset($r['invites'],$r['bullets'],$r['trail']);
+$mail=$r['mail'][$id]??[];
+unset($r['invites'],$r['bullets'],$r['trail'],$r['mail'],$r['mailSeq']);
+if($mail&&!$left)$r['mail']=$mail;
 send($left?['left'=>true]:$r+['code'=>$code,'now'=>$now,'id'=>$id]);
