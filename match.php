@@ -147,19 +147,44 @@ function fireShots(&$r,$id,$in,$now){
  fireShot($r,$id,$slot,$shot,$now-$age);
  }
 }
+// Height above the line of sight, zeroed at 100 m. Keep aligned with bulletRise() in realism.js.
+function pathPoint($b,$s){
+ $rise=9.81/(2*BULLET_SPEED[$b['slot']]**2)*$s*(100-$s);
+ return [$b['o'][0]+$b['d'][0]*$s,$b['o'][1]+$b['d'][1]*$s+$rise,$b['o'][2]+$b['d'][2]*$s];
+}
+function pathPiece($b,$from,$to){
+ $p=pathPoint($b,$from);$q=pathPoint($b,$to);
+ $v=[$q[0]-$p[0],$q[1]-$p[1],$q[2]-$p[2]];
+ $length=hypot(hypot($v[0],$v[1]),$v[2])?:1e-9;
+ return [$p,[$v[0]/$length,$v[1]/$length,$v[2]/$length],$length];
+}
+// Distance along the path to the first wall or the ground.
+function pathLimit($b,$limit){
+ $grid=botCells();
+ for($s=0;$s<$limit;$s+=40){
+ $end=min($limit,$s+40);
+ [$p,$v,$length]=pathPiece($b,$s,$end);
+ $reach=$v[1]<0?min($length,-$p[1]/$v[1]):$length;
+ $x=$p[0]+$v[0]*$length;$z=$p[2]+$v[2]*$length;
+ for($i=floor(min($x,$p[0])/20);$i<=floor(max($x,$p[0])/20);$i++)
+  for($j=floor(min($z,$p[2])/20);$j<=floor(max($z,$p[2])/20);$j++)
+   foreach($grid[(int)($i*1000+$j)]??[] as $box)$reach=intersectBox($p,$v,$box,$reach);
+ if($reach<$length)return $s+($end-$s)*max(0,$reach)/$length;
+ }
+ return $limit;
+}
 function fireShot(&$r,$id,$slot,$shot,$fired){
  $p=&$r['players'][$id];
  $p['slot']=$slot;$p['lastShot']=$fired;$p['shots']++;
  $yaw=(float)$shot['yaw'];$pitch=(float)$shot['pitch'];
  $o=[$p['x'],$p['y'],$p['z']];
  $d=[-sin($yaw)*cos($pitch),sin($pitch),-cos($yaw)*cos($pitch)];
- $range=isset(arena()['buildings'])?1010:210;
- if($d[1]<0)$range=min($range,-$o[1]/$d[1]);
- $range=clearDistance($o,$d,$range);
+ $bullet=['by'=>$id,'slot'=>$slot,'o'=>$o,'d'=>$d,'at'=>$fired-.03,'gone'=>0];
+ $range=$bullet['range']=pathLimit($bullet,isset(arena()['buildings'])?1010:210);
  // Keep only the latest accepted shot for each player's visual feedback.
  $p['shotFX']=[$o,$d,$range,null,null,null,$slot];
  // Credit 30 ms for the trip to the server, so close shots land at once.
- $r['bullets'][]=['by'=>$id,'slot'=>$slot,'o'=>$o,'d'=>$d,'at'=>$fired-.03,'gone'=>0,'range'=>$range];
+ $r['bullets'][]=$bullet;
 }
 // Move every bullet along its path and test it against current positions.
 function flyBullets(&$r,$now){
@@ -167,21 +192,24 @@ function flyBullets(&$r,$now){
  $players=&$r['players'];$left=[];
  foreach($r['bullets'] as $b){
  $to=min($b['range'],BULLET_SPEED[$b['slot']]*max(0,$now-$b['at']));
- $reach=$to;$target=null;
- foreach($players as $other=>$v){
- if($other===$b['by']||!standing($v)||teammates($players[$b['by']],$v))continue;
- $edge=$to+.001;
- $t=intersectBox($b['o'],$b['d'],[$v['x']-.53,max($v['base']??0,$v['y']-1.55),$v['z']-.53,$v['x']+.53,$v['y']+.45,$v['z']+.53],$edge);
- // Allow for targets that step into the path between two updates.
- if($t<$edge&&$t>=$b['gone']-1&&$t<=$reach){$reach=$t;$target=$other;}
+ $target=null;
+ // Start a little early to catch targets that step in between two updates.
+ for($s=max(0,$b['gone']-1);$s<$to&&$target===null;$s+=60){
+ [$p,$v,$length]=pathPiece($b,$s,min($to,$s+60));
+ $reach=$length+.001;
+ foreach($players as $other=>$a){
+ if($other===$b['by']||!standing($a)||teammates($players[$b['by']],$a))continue;
+ $t=intersectBox($p,$v,[$a['x']-.53,max($a['base']??0,$a['y']-1.55),$a['z']-.53,$a['x']+.53,$a['y']+.45,$a['z']+.53],$reach);
+ if($t<$reach){$reach=$t;$target=$other;}
  }
- if($target!==null){strike($players,$b,$target,$reach,$now);continue;}
+ }
+ if($target!==null){strike($players,$b,$target,$p,$v,$reach,$now);continue;}
  if($to<$b['range']){$b['gone']=$to;$left[]=$b;}
  }
  $r['bullets']=$left;
 }
-function strike(&$players,$b,$target,$range,$now){
- $id=$b['by'];$slot=$b['slot'];$o=$b['o'];$d=$b['d'];
+function strike(&$players,$b,$target,$o,$d,$range,$now){
+ $id=$b['by'];$slot=$b['slot'];
  $p=&$players[$id];$v=&$players[$target];
  $zone=shotZone($o,$d,$v);
  $p['landed']=($p['landed']??0)+1;

@@ -62,6 +62,10 @@ export function shotZone(o, d, target) {
 export function shotDamage(key, power, zone) {
   return Math.round(power * (zone === "head" ? head[key] : 1));
 }
+// Height above the line of sight after s meters, with sights zeroed at 100 m.
+export function bulletRise(speed, s) {
+  return (9.81 / (2 * speed * speed)) * s * (100 - s);
+}
 const hip = [0.015, 0.042, 0.017, 0.023],
   aimed = [0.0011, 0.0003, 0.0022, 0.0007];
 // Half angle of the shot cone in radians.

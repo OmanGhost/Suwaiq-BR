@@ -20,6 +20,7 @@ import { mergeGeometries } from "./merge.js";
 import {
   grade,
   captureSky,
+  bulletRise,
   weaponFinish,
   reflect,
   maxHealth,
@@ -1202,30 +1203,58 @@ function land(f) {
   f.line.geometry.dispose();
   f.line.material.dispose();
 }
+function pathPoint(f, s) {
+  const p = f.o.clone().addScaledVector(f.d, s);
+  if (!f.ghost) p.y += bulletRise(weapons[f.key].speed, s);
+  return p;
+}
+// The curve is followed in straight pieces short enough to hide the difference.
+function pathPiece(f, from, to) {
+  const start = pathPoint(f, from),
+    dir = pathPoint(f, to).sub(start),
+    length = dir.length();
+  return { start, dir: dir.divideScalar(length || 1), length };
+}
+// Distance along the path to the first wall or the ground.
+function pathLimit(f, limit) {
+  for (let s = 0; s < limit; s += 40) {
+    const end = Math.min(limit, s + 40),
+      { start, dir, length } = pathPiece(f, s, end);
+    const floor = dir.y < 0 ? Math.min(length, -start.y / dir.y) : length;
+    const reach = wall(start, dir, floor);
+    if (reach < length) return s + ((end - s) * Math.max(0, reach)) / length;
+  }
+  return limit;
+}
 const bulletBox = new T.Box3();
 function bulletTarget(f, from, to) {
-  let victim = null;
-  ray.set(f.o, f.d);
+  // Start a little early to catch targets that step in between two frames.
+  from = Math.max(0, from - 1);
+  const { start, dir, length } = pathPiece(f, from, to);
+  let range = length,
+    victim = null;
+  ray.set(start, dir);
   for (const b of bots) {
     if (!up(b) || b === f.shooter || ally(b, f.shooter)) continue;
     bulletBox.min.set(b.x - 0.53, b.base, b.z - 0.53);
     bulletBox.max.set(b.x + 0.53, b.base + 2, b.z + 0.53);
     if (!ray.intersectBox(bulletBox, impact)) continue;
-    const range = f.o.distanceTo(impact);
-    // Allow for targets that step into the path between two frames.
-    if (range < from - 1 || range > to) continue;
-    to = range;
+    const reach = bulletBox.containsPoint(start)
+      ? 0
+      : start.distanceTo(impact);
+    if (reach > range) continue;
+    range = reach;
     victim = b;
   }
-  return victim && { victim, range: to };
+  return victim && { victim, range, start, dir };
 }
 function flyBullets(dt) {
   flights = flights.filter((f) => {
     const next = Math.min(f.limit, f.gone + weapons[f.key].speed * dt);
     const struck = f.ghost ? null : bulletTarget(f, f.gone, next);
     if (struck && !net) {
-      const { victim, range } = struck;
-      const zone = shotZone(f.o, f.d, {
+      const { victim, range, start, dir } = struck;
+      const zone = shotZone(start, dir, {
         x: victim.x,
         z: victim.z,
         base: victim.base,
@@ -1235,10 +1264,12 @@ function flyBullets(dt) {
       markHit(zone === "head");
       hurt(victim, shotDamage(f.key, power, zone), player, name);
       hit = 0.17;
-      impacts.trace(f.o, f.d, range, "player");
+      impacts.trace(start, dir, range, "player");
     }
-    if (!struck && next >= f.limit && !f.ghost)
-      impacts.trace(f.o, f.d, f.limit, null);
+    if (!struck && next >= f.limit && !f.ghost) {
+      const last = pathPiece(f, Math.max(0, f.limit - 2), f.limit);
+      impacts.trace(last.start, last.dir, last.length, null);
+    }
     if (struck || next >= f.limit) {
       land(f);
       return false;
@@ -1249,12 +1280,9 @@ function flyBullets(dt) {
     for (const [i, s] of [tail, next].entries()) {
       // The streak leaves the muzzle and joins the line of sight.
       const side = f.offset ? Math.max(0, 1 - s / 30) : 0;
-      points.setXYZ(
-        i,
-        f.o.x + f.d.x * s + side * (f.offset?.x || 0),
-        f.o.y + f.d.y * s + side * (f.offset?.y || 0),
-        f.o.z + f.d.z * s + side * (f.offset?.z || 0),
-      );
+      const p = pathPoint(f, s);
+      if (side) p.addScaledVector(f.offset, side);
+      points.setXYZ(i, p.x, p.y, p.z);
     }
     points.needsUpdate = true;
     return true;
@@ -1372,7 +1400,7 @@ function shoot() {
     key,
     o: o.clone(),
     d,
-    limit: wall(o, d, d.y < 0 ? Math.min(limit, -o.y / d.y) : limit),
+    limit: pathLimit({ key, o, d }, limit),
     shooter: player,
     hidden: zoom,
     offset: cam.localToWorld(new T.Vector3(0.24, -0.2, -0.96)).sub(o),
