@@ -240,6 +240,15 @@ function advanceRound(&$r,$id,$in,$now){
  }elseif($actorId>0&&$now-$a['hurt']>6)$a['hp']=min(MAX_HEALTH,$a['hp']+4*$dt);
  }
  unset($a);
+ // Requests overlap, so a late one must not replace newer input. Its shots and throws are in the newer one too.
+ if(is_string($in['link']??null)&&strlen($in['link'])<=40&&is_numeric($in['seq']??null)){
+ $seq=(int)$in['seq'];
+ if(($p['link']??null)===$in['link']&&$seq<=$p['seq'])$in=['help'=>$p['help']??0];
+ else{
+ $p['link']=$in['link'];$p['seq']=$seq;
+ if(is_numeric($in['ping']??null))$p['ping']=max(0,min(9999,(int)$in['ping']));
+ }
+ }
  $help=(int)($in['help']??0);
  unset($p['help']);
  if(standing($p)&&!empty($players[$help]['down'])&&$players[$help]['hp']&&teammates($players[$help],$p)&&canHelp($p,$players[$help]))$p['help']=$help;

@@ -1,4 +1,4 @@
-# Suwaiq BR 2.10.1
+# Suwaiq BR 2.11.0
 
 ## Gunplay
 
@@ -103,8 +103,9 @@ It creates the tables and saves the connection in dustfall-db/game.php, two fold
 
 ## Controls
 
-- Desktop — WASD to move, Shift to sprint, mouse to look, left click to fire, right click to zoom, 1 and 2 to switch, R to reload, B or Tab for the backpack, Q to cycle sights, Space to jump, C to crouch, Z to go prone, P or Escape for the menu.
+- Desktop — WASD to move, Shift to sprint, mouse to look, left click to fire, right click to zoom, 1 and 2 to switch, R to reload, B or Tab for the backpack, Q to cycle sights, Space to jump, C to crouch, Z to go prone, P or Escape for the menu, L for the online player list.
 - Touch — left stick to move, drag the scene or right fire button to look, either crosshair to fire, target to zoom, circular arrow to reload, weapon panels to switch. Tap the backpack beside Pause to manage equipment, or tap the sight name to cycle it. Double arrows toggle sprint. Up, down and lying figures control jumping, crouching and prone.
+- Online player list - shows each friend's ping, or whether they lost connection, left or are out. It opens for the first seconds of a match. Tap the ping display or press L to open or close it.
 - Settings — adjust sensitivity, volume, quality, auto reload, auto sprint, button size and opacity. Edit Touch Layout lets you drag controls. Save portrait and landscape separately. Reset restores the current orientation.
 - Walk over gold cases for one magazine of each equipped weapon, blue for 50 armor and green for a medkit. Carry up to five medkits and select Use in the backpack to restore up to 45 HP. Armor absorbs enemy damage. Zone damage bypasses armor. Health regenerates after six seconds without damage. Solo bots also drop ammo. The white circle shows the safe zone.
 

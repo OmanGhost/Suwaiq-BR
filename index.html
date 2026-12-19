@@ -155,7 +155,7 @@
           <button id="install">INSTALL GAME</button>
           <button id="update" aria-live="polite">CHECK FOR UPDATE</button>
         </div>
-        <span id="version">V.2.10.1</span>
+        <span id="version">V.2.11.0</span>
       </footer>
     </section>
     <section id="hud" dir="ltr" hidden>
@@ -168,9 +168,13 @@
       <div id="rescueInfo"></div>
       <button id="revive" hidden></button>
       <div id="feed" aria-live="polite"></div>
-      <div id="connection">
-        <i></i><strong id="ping">SOLO</strong><span id="fpsReadout"></span>
+      <div id="connection" title="Players (L)">
+        <i></i><strong id="ping">SOLO</strong
+        ><span id="present" hidden
+          ><img src="users.svg" alt="Players" /><b></b></span
+        ><span id="fpsReadout"></span>
       </div>
+      <div id="playerList" hidden></div>
       <div id="bearing"></div>
       <div id="radar">
         <canvas width="300" height="300" id="mini"></canvas>

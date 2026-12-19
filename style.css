@@ -3574,3 +3574,41 @@ footer div {
   color: var(--gold);
   border-color: var(--gold);
 }
+#present {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: #e4e7ed;
+}
+#present img {
+  width: 14px;
+}
+#connection:has(#present:not([hidden])) {
+  pointer-events: auto;
+  cursor: pointer;
+  touch-action: none;
+}
+#playerList {
+  top: 3%;
+  right: calc(2% + min(19vw, 22vh, 175px) + 12px);
+  min-width: 150px;
+  background: #101822c4;
+  padding: 5px 10px;
+  border-radius: 3px;
+  font: 600 clamp(12px, 1.8vh, 16px) Barlow;
+}
+#playerList div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  line-height: 1.5;
+}
+#playerList span {
+  color: white;
+}
+@media (max-aspect-ratio: 1/1) {
+  #playerList {
+    top: calc(3% + min(19vw, 22vh, 175px) + 120px);
+    right: 2%;
+  }
+}

@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 ini_set('display_errors','0');
+ini_set('zlib.output_compression','1');
 header('Content-Type: application/json');
 header('Cache-Control: no-store');
 function send($payload){echo json_encode($payload,JSON_THROW_ON_ERROR);exit;}
@@ -125,6 +126,8 @@ if($creating||$joining||$declining){
  if(!preg_match('/^[A-F0-9]{6}$/D',$code))fail('Enter a six-character code.');
 }
 $raw=$code?query('SELECT state FROM rooms WHERE code=? FOR UPDATE',$code)->fetchColumn():false;
+// Read the clock after waiting for the room, so each saved state is later than the one before.
+$now=microtime(true);
 if(!$raw){
  if($joining||$declining)fail('Room not found.');
  query('UPDATE players SET room=NULL WHERE id=?',$id);$db->commit();send(['left'=>true]);

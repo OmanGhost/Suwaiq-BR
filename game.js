@@ -373,6 +373,7 @@ window.onkeydown = (e) => {
     if (e.code === "KeyZ") posture("prone");
   }
   if (!e.repeat && e.code === "KeyM") toggleChart();
+  if (!e.repeat && e.code === "KeyL") togglePlayers();
   if (!e.repeat && e.code === "KeyR") refill();
   if (e.code === "Digit1" || e.code === "Digit2") switchTo(+e.key - 1);
   if (e.code === "Escape" || e.code === "KeyP") {
@@ -2251,6 +2252,11 @@ const onlineHub = initHub(
       heads: room.players[room.id].heads || 0,
       // Shots stay queued until the server has answered for them.
       queue: [],
+      link: cryptoRandomId(),
+      seq: 0,
+      flying: 0,
+      applied: 0,
+      retryAt: 0,
       shotSeq: room.players[room.id].shotSeq || 0,
       hits: 0,
     };
@@ -2451,6 +2457,23 @@ function updateOnline(r) {
         : p.rank || 2,
     );
 }
+// Send the next update without waiting for the last reply. Slow servers get one at a time.
+function nextSync(session) {
+  if (net !== session || mode === "over") return;
+  clearTimeout(session.timer);
+  const { rtt, best } = session;
+  const single = rtt == null || session.error || rtt > best * 2 + 60;
+  if (session.flying >= (single ? 1 : 2)) return;
+  const now = performance.now();
+  const people = humans(session.room).length;
+  const ready = single
+    ? session.last + 65
+    : session.sentAt + Math.min(80 + 12 * (people - 2), rtt + 65);
+  session.timer = setTimeout(
+    () => sync(session),
+    Math.max(0, ready - now, session.retryAt - now),
+  );
+}
 async function sync(session) {
   if (net !== session || mode === "over") return;
   // Report each shot's age so the server can place its bullet in flight.
@@ -2459,10 +2482,15 @@ async function sync(session) {
     age: Math.round(performance.now() - fired) / 1000,
   }));
   const toss = net.toss;
+  const sent = (session.sentAt = performance.now());
+  session.flying++;
+  const seq = ++session.seq;
   try {
-    const sent = performance.now();
     const heal = session.heal;
-    const r = await api("sync", {
+    const request = api("sync", {
+      link: session.link,
+      seq,
+      ping: Math.round(session.rtt ?? 0),
       code: session.room.code,
       round: session.room.start,
       help: mode === "play" ? helpId : null,
@@ -2478,6 +2506,8 @@ async function sync(session) {
       yaw: toss?.yaw ?? yaw,
       shots,
     });
+    nextSync(session);
+    const r = await request;
     if (net !== session) return;
     const sentUpTo = shots.at(-1)?.n ?? 0;
     session.queue = session.queue.filter((s) => s.n > sentUpTo);
@@ -2493,13 +2523,25 @@ async function sync(session) {
     const sample = session.last - sent;
     session.rtt =
       session.rtt == null ? sample : session.rtt * 0.8 + sample * 0.2;
+    session.best = Math.min(session.best ?? sample, sample);
+    if (heal && session.heal === heal) session.heal = false;
+    if (toss && session.toss === toss) session.toss = null;
+    // Replies can overlap. Skip one that is older than the state on screen.
+    if (r.now > session.applied) {
+      session.applied = r.now;
+      session.room = r;
+      updateOnline(r);
+      refreshBag();
+    }
     pingMeter(session);
-    if (heal) session.heal = false;
-    if (toss) session.toss = null;
-    updateOnline(r);
-    refreshBag();
   } catch (e) {
     if (net !== session) return;
+    // One lost request is harmless while others still get through.
+    if (performance.now() - session.last < 600) {
+      session.retryAt = performance.now() + 250;
+      return;
+    }
+    session.retryAt = performance.now() + 750;
     session.error = t("RECONNECTING…");
     pingMeter(session);
     if (mode === "play") {
@@ -2514,9 +2556,10 @@ async function sync(session) {
         return;
       }
     }
+  } finally {
+    session.flying--;
+    nextSync(session);
   }
-  if (net === session && mode !== "over")
-    setTimeout(() => sync(session), session.error ? 750 : 65);
 }
 const callsigns =
   "Dune Kestrel Flint Ghost Sable Mako Bolt Echo Rook Frost Ridge Nova Vega Axel Ember".split(
@@ -2564,8 +2607,74 @@ function elimination(
   if (feed.children.length > 3) feed.lastChild.remove();
   setTimeout(() => entry.remove(), 5200);
 }
+const humans = (room) =>
+  Object.entries(room.players).filter(([id]) => +id > 0);
+// Who is in the match, and how well each one is connected.
+function drawPlayers(state) {
+  const list = $("playerList"),
+    present = $("present");
+  present.hidden = !state;
+  if (!state) return (list.hidden = true);
+  const { room } = state;
+  let connected = 0;
+  const rows = humans(room).map(([id, p]) => {
+    const own = +id === room.id;
+    const lost = own ? state.error : room.now - p.seen > 3;
+    const ms = own ? state.rtt : p.ping;
+    if (p.hp && !lost) connected++;
+    return {
+      name:
+        (p.team ? "T" + p.team + " · " : "") +
+        p.name +
+        (own ? " (" + t("YOU") + ")" : ""),
+      status: !p.hp
+        ? ["LEFT", "DISCONNECTED"].includes(p.death?.cause)
+          ? t(p.death.cause)
+          : t("OUT")
+        : lost
+          ? t("NO SIGNAL")
+          : (ms ? Math.round(ms) : "--") + " ms",
+      color: !p.hp ? "#aab2bd" : pingColor(ms, lost),
+    };
+  });
+  present.lastElementChild.textContent = connected + "/" + rows.length;
+  list.hidden = !(state.showList ?? room.now - room.start < 8);
+  // Pings change constantly, so refresh the text twice a second.
+  if (list.hidden || performance.now() < (state.listAt || 0)) return;
+  state.listAt = performance.now() + 500;
+  list.replaceChildren(
+    ...rows.map(({ name, status, color }) => {
+      const row = document.createElement("div"),
+        label = document.createElement("span"),
+        value = document.createElement("b");
+      label.textContent = name;
+      value.textContent = status;
+      value.style.color = color;
+      row.append(label, value);
+      return row;
+    }),
+  );
+}
+function togglePlayers() {
+  if (!net) return;
+  net.showList = $("playerList").hidden;
+  net.listAt = 0;
+  drawPlayers(net);
+}
+$("connection").onpointerdown = togglePlayers;
+const pingColor = (ms, lost) =>
+  lost
+    ? "#ff7667"
+    : !ms
+      ? "white"
+      : ms <= 80
+        ? "#78efaa"
+        : ms <= 160
+          ? "#ffd264"
+          : "#ff7667";
 function pingMeter(state) {
   const ms = state?.rtt;
+  drawPlayers(state);
   $("ping").textContent = !state
     ? modeLabel(format)
     : state.error
@@ -2573,17 +2682,7 @@ function pingMeter(state) {
       : ms == null
         ? "-- ms"
         : Math.round(ms) + " ms";
-  $("connection").style.color = !state
-    ? "#e4e7ed"
-    : state.error
-      ? "#ff7667"
-      : ms == null
-        ? "white"
-        : ms <= 80
-          ? "#78efaa"
-          : ms <= 160
-            ? "#ffd264"
-            : "#ff7667";
+  $("connection").style.color = state ? pingColor(ms, state.error) : "#e4e7ed";
 }
 
 // A single rig is shared by the lobby, bots and online rivals.
