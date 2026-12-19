@@ -1,4 +1,4 @@
-# Suwaiq BR 2.11.1
+# Suwaiq BR 2.12.0
 
 ## Gunplay
 

@@ -50,6 +50,7 @@ const assets = [
   "map.svg",
   "maximize.svg",
   "merge.js",
+  "motion.js",
   "move.svg",
   "options.js",
   "pause.svg",
@@ -65,7 +66,7 @@ const assets = [
   "x.svg",
 ];
 const prefix = "dustfall-" + self.registration.scope + "-";
-const release = "2.11.1";
+const release = "2.12.0";
 const version = prefix + release;
 const index = new URL("index.html", self.registration.scope).href;
 const urls = new Set(

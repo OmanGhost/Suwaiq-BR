@@ -3,6 +3,8 @@ require_once __DIR__.'/waves.php';
 const REJOIN_SECONDS=120;
 // Keep aligned with maxHealth in realism.js and the weapon power in store.js.
 const MAX_HEALTH=120;
+// Longest delay the server makes up for when it judges a shot.
+const MAX_REWIND=.4;
 // VIPER, TALON, PULSE, EMBER. Speed is in meters per second.
 const BULLET_DAMAGE=[24,80,24,40];
 const BULLET_SPEED=[880,760,400,800];
@@ -121,6 +123,23 @@ function shotZone($o,$d,$v){
  $along=$x*$d[0]+$y*$d[1]+$z*$d[2];
  return hypot(hypot($x-$d[0]*$along,$y-$d[1]*$along),$z-$d[2]*$along)<=.2?'head':'body';
 }
+// Recent positions, so a shot is judged by where its shooter saw the target.
+function leaveTrail(&$r,$id,$p,$now){
+ $trail=$r['trail'][$id]??[];
+ $trail[]=[round($now-$r['start'],3),round($p['x'],2),round($p['z'],2),round($p['y'],2),round($p['base']??0,2)];
+ // Keep one sample older than the window, to interpolate from.
+ while(count($trail)>2&&$trail[1][0]<$now-$r['start']-MAX_REWIND-.35)array_shift($trail);
+ $r['trail'][$id]=$trail;
+}
+function seenAt($r,$id,$p,$time){
+ $trail=$r['trail'][$id]??[];$i=count($trail)-1;$time-=$r['start'];
+ if($i<0||$time>=$trail[$i][0])return $p;
+ while($i>0&&$trail[$i][0]>$time)$i--;
+ $a=$trail[$i];$b=$trail[$i+1]??$a;
+ $k=$b[0]>$a[0]?max(0,min(1,($time-$a[0])/($b[0]-$a[0]))):0;
+ foreach(['x','z','y','base'] as $n=>$field)$p[$field]=$a[$n+1]+($b[$n+1]-$a[$n+1])*$k;
+ return $p;
+}
 function shotDamage($slot,$zone){
  return (int)round(BULLET_DAMAGE[$slot]*($zone==='head'?[2.3,2.5,1.9,2.35][$slot]:1));
 }
@@ -180,6 +199,8 @@ function fireShot(&$r,$id,$slot,$shot,$fired){
  $o=[$p['x'],$p['y'],$p['z']];
  $d=[-sin($yaw)*cos($pitch),sin($pitch),-cos($yaw)*cos($pitch)];
  $bullet=['by'=>$id,'slot'=>$slot,'o'=>$o,'d'=>$d,'at'=>$fired-.03,'gone'=>0];
+ $view=$shot['view']??null;
+ if(is_int($view)||is_float($view))$bullet['lag']=max(0,min(MAX_REWIND,$fired-.03-$view));
  $range=$bullet['range']=pathLimit($bullet,isset(arena()['buildings'])?1010:210);
  // Keep only the latest accepted shot for each player's visual feedback.
  $p['shotFX']=[$o,$d,$range,null,null,null,$slot];
@@ -196,22 +217,24 @@ function flyBullets(&$r,$now){
  // Start a little early to catch targets that step in between two updates.
  for($s=max(0,$b['gone']-1);$s<$to&&$target===null;$s+=60){
  [$p,$v,$length]=pathPiece($b,$s,min($to,$s+60));
+ $when=$b['at']+min($to,$s+60)/BULLET_SPEED[$b['slot']]-($b['lag']??0);
  $reach=$length+.001;
  foreach($players as $other=>$a){
  if($other===$b['by']||!standing($a)||teammates($players[$b['by']],$a))continue;
+ if(isset($b['lag']))$a=seenAt($r,$other,$a,$when);
  $t=intersectBox($p,$v,[$a['x']-.53,max($a['base']??0,$a['y']-1.55),$a['z']-.53,$a['x']+.53,$a['y']+.45,$a['z']+.53],$reach);
- if($t<$reach){$reach=$t;$target=$other;}
+ if($t<$reach){$reach=$t;$target=$other;$seen=$a;}
  }
  }
- if($target!==null){strike($players,$b,$target,$p,$v,$reach,$now);continue;}
+ if($target!==null){strike($players,$b,$target,$seen,$p,$v,$reach,$now);continue;}
  if($to<$b['range']){$b['gone']=$to;$left[]=$b;}
  }
  $r['bullets']=$left;
 }
-function strike(&$players,$b,$target,$o,$d,$range,$now){
+function strike(&$players,$b,$target,$seen,$o,$d,$range,$now){
  $id=$b['by'];$slot=$b['slot'];
  $p=&$players[$id];$v=&$players[$target];
- $zone=shotZone($o,$d,$v);
+ $zone=shotZone($o,$d,$seen);
  $p['landed']=($p['landed']??0)+1;
  $p['hitFX']=[[$o[0]+$d[0]*$range,$o[1]+$d[1]*$range,$o[2]+$d[2]*$range],$d,$v['armor']>0?'armor':'player',$target];
  $p['hits']++;if($zone==='head')$p['heads']=($p['heads']??0)+1;
@@ -243,7 +266,7 @@ function advanceRound(&$r,$id,$in,$now){
  // Requests overlap, so a late one must not replace newer input. Its shots and throws are in the newer one too.
  if(is_string($in['link']??null)&&strlen($in['link'])<=40&&is_numeric($in['seq']??null)){
  $seq=(int)$in['seq'];
- if(($p['link']??null)===$in['link']&&$seq<=$p['seq'])$in=['help'=>$p['help']??0];
+ if(($p['link']??null)===$in['link']&&$seq<=$p['seq'])$in=['late'=>true,'help'=>$p['help']??0];
  else{
  $p['link']=$in['link'];$p['seq']=$seq;
  if(is_numeric($in['ping']??null))$p['ping']=max(0,min(9999,(int)$in['ping']));
@@ -306,7 +329,10 @@ function advanceRound(&$r,$id,$in,$now){
  $r['taken'][$i]=$id;$p['picked']++;$p['pickup']=['+30 AR / +5 SR','ARMOR','+1 MEDKIT'][$kind];
  }
  }
+ if(empty($in['late'])){
  $p['synced']=$now;
+ leaveTrail($r,$id,$p,$now);
+ }
  flyBullets($r,$now);
  $r['events']??=[];
  foreach($r['events'] as &$event){

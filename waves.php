@@ -160,7 +160,7 @@ function tickBots(&$r,$elapsed,$radius,$now){
   foreach([$angle,$angle+$side*1.57,$angle-$side*1.57] as $move){
    $x=$b['x']+sin($move)*$step;$z=$b['z']+cos($move)*$step;
    if(!botFree($x,$z))continue;
-   $b['x']=round($x,2);$b['z']=round($z,2);break;
+   $b['x']=round($x,2);$b['z']=round($z,2);leaveTrail($r,$key,$b,$now);break;
   }
  }
  unset($b);

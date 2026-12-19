@@ -12,6 +12,7 @@ import {
   icon,
 } from "./store.js";
 import { api, initHub } from "./hub.js";
+import { createMotion } from "./motion.js";
 import { options, preferences } from "./options.js";
 import { createSoundBank } from "./audio.js";
 import * as T from "./three.js";
@@ -1422,7 +1423,10 @@ function shoot() {
     offset: cam.localToWorld(new T.Vector3(0.24, -0.2, -0.96)).sub(o),
   });
   if (net) {
+    const view = net.motion.shown(performance.now() / 1000);
     net.queue.push({
+      // The moment on screen, so the server can judge the shot by what we saw.
+      view: view === null ? null : +(view - followTime).toFixed(3),
       n: ++net.shotSeq,
       slot: key,
       yaw: +shotYaw.toFixed(5),
@@ -2253,6 +2257,7 @@ const onlineHub = initHub(
       // Shots stay queued until the server has answered for them.
       queue: [],
       link: cryptoRandomId(),
+      motion: createMotion(),
       seq: 0,
       flying: 0,
       applied: 0,
@@ -2318,11 +2323,13 @@ function registerPeers(room) {
   }
   waveIndex = room.wave ?? 0;
 }
+const followTime = 1 / 30;
 function animateRivals(dt) {
-  for (const b of net.peers.values()) {
+  const shown = net.motion.shown(performance.now() / 1000);
+  for (const [id, b] of net.peers) {
     if (!b.hp) continue;
-    const p = b.goal,
-      weight = 1 - Math.exp(-dt * 18),
+    const p = { ...b.goal, ...net.motion.at(+id, shown) },
+      weight = 1 - Math.exp(-dt / followTime),
       dx = (p.x - b.x) * weight,
       dz = (p.z - b.z) * weight;
     const before = Math.floor(b.stride);
@@ -2530,6 +2537,16 @@ async function sync(session) {
     if (r.now > session.applied) {
       session.applied = r.now;
       session.room = r;
+      const local = session.last / 1000;
+      session.motion.observe(r.now, local);
+      for (const [id, v] of Object.entries(r.players))
+        if (+id !== r.id)
+          session.motion.add(
+            +id,
+            (+id > 0 ? v.synced : r.start + (r.botTick || 0)) || 0,
+            v,
+            local,
+          );
       updateOnline(r);
       refreshBag();
     }
