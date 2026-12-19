@@ -48,7 +48,7 @@ export function reflect(material, light) {
 }
 
 // ---- Ballistics. Keep these values aligned with match.php. ----
-export const maxHealth = 120;
+export const maxHealth = 200;
 const head = [2.3, 2.5, 1.9, 2.35];
 export function shotZone(o, d, target) {
   const x = target.x - o.x,

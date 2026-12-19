@@ -66,7 +66,7 @@ const assets = [
   "x.svg",
 ];
 const prefix = "dustfall-" + self.registration.scope + "-";
-const release = "2.12.0";
+const release = "2.13.0";
 const version = prefix + release;
 const index = new URL("index.html", self.registration.scope).href;
 const urls = new Set(

@@ -2,7 +2,7 @@
 require_once __DIR__.'/waves.php';
 const REJOIN_SECONDS=120;
 // Keep aligned with maxHealth in realism.js and the weapon power in store.js.
-const MAX_HEALTH=120;
+const MAX_HEALTH=200;
 // Longest delay the server makes up for when it judges a shot.
 const MAX_REWIND=.4;
 // VIPER, TALON, PULSE, EMBER. Speed is in meters per second.
