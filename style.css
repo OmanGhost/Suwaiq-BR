@@ -2591,7 +2591,7 @@ html[dir="rtl"] #lobby main {
   width: 30em;
 }
 html[dir="rtl"] #lobby h1 {
-  font-size: 9.35em;
+  font-size: 7.7em;
 }
 html[dir="rtl"] #lobby .actions button {
   white-space: nowrap;
@@ -2754,7 +2754,7 @@ html[dir="rtl"] #marketRight p {
   font-size: 14px;
 }
 html[dir="rtl"] #lobby.live h1 {
-  font-size: 9.2em;
+  font-size: 7.7em;
 }
 #lobby .info {
   white-space: nowrap;
@@ -2795,7 +2795,7 @@ html[dir="rtl"] #lobby.live h1 {
   }
   #lobby.live h1,
   html[dir="rtl"] #lobby.live h1 {
-    font-size: 8.4em;
+    font-size: 7.7em;
   }
   #lobby.live .commerce button {
     min-height: 32px;

@@ -12,9 +12,8 @@ $in=json_decode(file_get_contents('php://input'),true);
 $action=$in['action']??'';
 if($action!=='profile'&&($_SERVER['CONTENT_LENGTH']??0)>4096)fail('Invalid request');
 $now=microtime(true);
-$pw=require dirname(__DIR__,2).'/dustfall-db/game.php';
-$db=new PDO('mysql:host=127.0.0.1;port=3317;dbname=dustfall;charset=utf8mb4','dustfall_app',$pw,
- [PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC,PDO::ATTR_EMULATE_PREPARES=>false]);
+require __DIR__.'/database.php';
+$db=gameDatabase();
 $me=query('SELECT id,nickname,room FROM players WHERE token=?',hash('sha256',$_COOKIE['dustfall']??''))->fetch();
 if(!$me){
  if($action==='rejoin')send(['left'=>true]);

@@ -1,4 +1,4 @@
-# Suwaiq BR 2.10.0
+# Suwaiq BR 2.10.1
 
 ## Gunplay
 
@@ -92,6 +92,14 @@ For other devices on your own trusted LAN, start a separate game listener in the
 Open http://192.168.100.15:8088/ on devices on that subnet. The router is limited to the same IPv4 /24 and game assets. Network isolation or firewall rules may prevent device access. No firewall or port-forwarding rules were changed. Keep this HTTP development server private. Stop a foreground listener with Ctrl+C.
 
 On a fresh installation only, create the separate data directory first with D:\xampp\mysql\bin\mysql_install_db.exe --datadir=D:\xampp\dustfall-db --port=3317 then start the dedicated database and run php setup.php once from the game directory. Setup assumes this directory structure, a fresh local instance and PHP 8.2 with pdo_mysql.
+
+## Shared hosting (cPanel)
+
+Use PHP 8.2 with pdo_mysql and GD. Create a MySQL database and a user with all privileges on it, then run this once from the game folder and type the password when asked:
+
+    php setup.php hosting DATABASE USER
+
+It creates the tables and saves the connection in dustfall-db/game.php, two folders above the game. With the game in ~/public_html/example.com that is ~/dustfall-db/game.php, outside the web folder. Updates can replace every game file, including api.php, because no settings are stored in them.
 
 ## Controls
 
