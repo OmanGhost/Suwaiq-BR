@@ -1,25 +1,44 @@
 import { record } from "./career.js";
 import { ar, t } from "./i18n.js";
 const $ = (id) => document.getElementById(id);
+// Bullet speed is in meters per second. Keep power and speed aligned with match.php.
 export const weapons = [
   {
     name: "VIPER",
     icon: "ar",
     size: 30,
     delay: 0.114,
-    power: 26,
+    power: 24,
+    speed: 880,
     reload: 1.35,
   },
-  { name: "TALON", icon: "sr", size: 5, delay: 1.05, power: 105, reload: 1.9 },
+  {
+    name: "TALON",
+    icon: "sr",
+    size: 5,
+    delay: 1.05,
+    power: 80,
+    speed: 760,
+    reload: 1.9,
+  },
   {
     name: "PULSE",
     icon: "smg",
     size: 40,
     delay: 0.086,
-    power: 17,
+    power: 24,
+    speed: 400,
     reload: 1.2,
   },
-  { name: "EMBER", icon: "dmr", size: 12, delay: 0.37, power: 48, reload: 1.6 },
+  {
+    name: "EMBER",
+    icon: "dmr",
+    size: 12,
+    delay: 0.37,
+    power: 40,
+    speed: 800,
+    reload: 1.6,
+  },
 ];
 // The same palette keys are used for shop previews and player models.
 export const colors = [
@@ -141,9 +160,18 @@ export function initStore(preview) {
       });
       const w = weapons[choice];
       note.textContent = ar
-        ? w.power + " ضرر · " + w.size + " طلقة · " + w.reload + " ث للتلقيم"
+        ? w.power +
+          " ضرر · " +
+          w.speed +
+          " م/ث · " +
+          w.size +
+          " طلقة · " +
+          w.reload +
+          " ث للتلقيم"
         : w.power +
           " damage  ·  " +
+          w.speed +
+          " m/s  ·  " +
           w.size +
           " rounds  ·  " +
           w.reload +

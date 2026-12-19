@@ -22,6 +22,7 @@ import {
   captureSky,
   weaponFinish,
   reflect,
+  maxHealth,
   shotZone,
   shotDamage,
   spread,
@@ -51,7 +52,8 @@ let velX = 0,
   velZ = 0,
   eyeLevel = 1.55,
   heat = 0,
-  lowered = 0;
+  lowered = 0,
+  dealt = 0;
 const eyeLevels = { stand: 1.55, crouch: 1.06, prone: 0.59 };
 initCareer(wallet);
 let shownKills = 0;
@@ -86,7 +88,6 @@ let scene,
   bots,
   actors,
   boxes = [],
-  effects = [],
   mode = "lobby",
   time,
   radius,
@@ -274,8 +275,8 @@ function finish(rank) {
   dialog(
     rank === 1 ? t("VICTORY") : t("ELIMINATED"),
     ar
-      ? `الترتيب <bdi dir="ltr">#${rank} / ${places}</bdi><br>الإقصاءات ${kills}<br>مدة البقاء ${Math.floor(time / 60)} د ${Math.floor(time % 60)} ث<small>${reward}</small>`
-      : `PLACEMENT &nbsp; #${rank} / ${places}<br>KILLS &nbsp; ${kills}<br>SURVIVED &nbsp; ${Math.floor(time / 60)}m ${Math.floor(time % 60)}s<small>${reward}</small>`,
+      ? `الترتيب <bdi dir="ltr">#${rank} / ${places}</bdi><br>الإقصاءات ${kills}<br>الضرر ${Math.round(dealt)}<br>مدة البقاء ${Math.floor(time / 60)} د ${Math.floor(time % 60)} ث<small>${reward}</small>`
+      : `PLACEMENT &nbsp; #${rank} / ${places}<br>KILLS &nbsp; ${kills}<br>DAMAGE &nbsp; ${Math.round(dealt)}<br>SURVIVED &nbsp; ${Math.floor(time / 60)}m ${Math.floor(time % 60)}s<small>${reward}</small>`,
     net ? t("LOBBY") : t("PLAY AGAIN"),
     net ? () => $("back").click() : start,
     !net,
@@ -944,7 +945,7 @@ function teamHud() {
         " · " +
         Math.round(dist(player, b)) +
         "m";
-      b.tag.style.setProperty("--health", Math.ceil(b.hp) + "%");
+      b.tag.style.setProperty("--health", Math.ceil((b.hp * 100) / maxHealth) + "%");
     }
     if (b.hp && b.down && nearby(player, b) && (!close || b.uid === helpId))
       close = b;
@@ -1028,7 +1029,7 @@ function deploySolo(total, zoneRadius) {
         continue;
       break;
     }
-    b.hp = 100;
+    b.hp = maxHealth;
     b.cd = 2 + rand() * 4;
     b.turn = rand() * 0.25;
     b.stride = rand();
@@ -1101,7 +1102,7 @@ function start(saved = null) {
     base: 0,
     x: 0,
     z: large ? 329 : 72,
-    hp: 100,
+    hp: maxHealth,
     hurt: 0,
   };
   actors = [player];
@@ -1126,8 +1127,8 @@ function start(saved = null) {
       saved ? saved.bots.length + 1 : large && !duel ? waves[0][1] : matchTotal,
       extent,
     );
-  for (const e of effects) removeEffect(e);
-  effects = [];
+  flights.forEach(land);
+  flights = [];
   recoil.reset();
   impacts.reset();
   time =
@@ -1143,7 +1144,8 @@ function start(saved = null) {
       0;
   radius = extent;
   medkits = 0;
-  velX = velZ = heat = lowered = 0;
+  velX = velZ = heat = lowered = dealt = 0;
+  $("damageNumbers").replaceChildren();
   roundKey = net ? "room-" + net.room.start : cryptoRandomId();
   kit = [...(saved?.kit || wallet.kit)];
   outfit = [...(saved?.outfit || wallet.skin)];
@@ -1182,19 +1184,81 @@ function start(saved = null) {
 $("deploy").onclick = () => {
   if (!offerMatch(false)) start();
 };
-function removeEffect(e) {
-  scene.remove(e);
-  e.geometry.dispose();
-  e.material.dispose();
-}
-function tracer(start, end) {
+// Bullets in flight. Each covers its own distance per frame, so far targets
+// must be led. Online copies are visual and the server decides the hits.
+let flights = [];
+function launch(shot) {
   const line = new T.Line(
-    new T.BufferGeometry().setFromPoints([start, end]),
+    new T.BufferGeometry().setFromPoints([shot.o, shot.o]),
     new T.LineBasicMaterial({ color: 0xffdc68 }),
   );
-  line.life = 0.09;
-  effects.push(line);
+  line.frustumCulled = false;
+  line.visible = !shot.hidden;
   scene.add(line);
+  flights.push({ ...shot, line, gone: 0 });
+}
+function land(f) {
+  scene.remove(f.line);
+  f.line.geometry.dispose();
+  f.line.material.dispose();
+}
+const bulletBox = new T.Box3();
+function bulletTarget(f, from, to) {
+  let victim = null;
+  ray.set(f.o, f.d);
+  for (const b of bots) {
+    if (!up(b) || b === f.shooter || ally(b, f.shooter)) continue;
+    bulletBox.min.set(b.x - 0.53, b.base, b.z - 0.53);
+    bulletBox.max.set(b.x + 0.53, b.base + 2, b.z + 0.53);
+    if (!ray.intersectBox(bulletBox, impact)) continue;
+    const range = f.o.distanceTo(impact);
+    // Allow for targets that step into the path between two frames.
+    if (range < from - 1 || range > to) continue;
+    to = range;
+    victim = b;
+  }
+  return victim && { victim, range: to };
+}
+function flyBullets(dt) {
+  flights = flights.filter((f) => {
+    const next = Math.min(f.limit, f.gone + weapons[f.key].speed * dt);
+    const struck = f.ghost ? null : bulletTarget(f, f.gone, next);
+    if (struck && !net) {
+      const { victim, range } = struck;
+      const zone = shotZone(f.o, f.d, {
+        x: victim.x,
+        z: victim.z,
+        base: victim.base,
+        eye: victim.base + 1.55,
+      });
+      const { power, name } = weapons[f.key];
+      markHit(zone === "head");
+      hurt(victim, shotDamage(f.key, power, zone), player, name);
+      hit = 0.17;
+      impacts.trace(f.o, f.d, range, "player");
+    }
+    if (!struck && next >= f.limit && !f.ghost)
+      impacts.trace(f.o, f.d, f.limit, null);
+    if (struck || next >= f.limit) {
+      land(f);
+      return false;
+    }
+    f.gone = next;
+    const points = f.line.geometry.attributes.position;
+    const tail = Math.max(0, next - Math.min(14, f.limit * 0.3));
+    for (const [i, s] of [tail, next].entries()) {
+      // The streak leaves the muzzle and joins the line of sight.
+      const side = f.offset ? Math.max(0, 1 - s / 30) : 0;
+      points.setXYZ(
+        i,
+        f.o.x + f.d.x * s + side * (f.offset?.x || 0),
+        f.o.y + f.d.y * s + side * (f.offset?.y || 0),
+        f.o.z + f.d.z * s + side * (f.offset?.z || 0),
+      );
+    }
+    points.needsUpdate = true;
+    return true;
+  });
 }
 function hurt(a, n, source, cause, final = false) {
   if (!a.hp || a.down || (source && source !== a && ally(a, source))) return;
@@ -1203,6 +1267,8 @@ function hurt(a, n, source, cause, final = false) {
     armor -= absorbed;
     n -= absorbed;
   }
+  if (source === player && a !== player && !final)
+    countDamage(Math.min(a.hp, n), cause !== "NOVA");
   a.hp = Math.max(0, a.hp - n);
   if (a === player) {
     damage = 0.55;
@@ -1250,6 +1316,21 @@ function hurt(a, n, source, cause, final = false) {
     }
   }
 }
+// Float each hit beside the crosshair and keep the match total.
+let popColumn = 0;
+function countDamage(amount, bullet) {
+  dealt += amount;
+  const pop = document.createElement("span");
+  pop.textContent = Math.round(amount);
+  pop.classList.toggle("head", bullet && $("hit").classList.contains("head"));
+  // Step sideways so quick hits stay readable.
+  popColumn = (popColumn + 1) % 3;
+  pop.style.left = popColumn * 2.1 + "em";
+  $("damageNumbers").append(pop);
+  if ($("damageNumbers").children.length > 8)
+    $("damageNumbers").firstChild.remove();
+  setTimeout(() => pop.remove(), 850);
+}
 function shotCone() {
   return spread(kit[slot], {
     zoom,
@@ -1287,44 +1368,24 @@ function shoot() {
     -Math.cos(shotYaw) * Math.cos(shotPitch),
   );
   const limit = 2 * extent + 10;
-  let reach = wall(o, d, d.y < 0 ? Math.min(limit, -o.y / d.y) : limit),
-    victim;
-  for (const b of bots) {
-    if (!up(b) || ally(b, player)) continue;
-    const point = ray.intersectBox(
-      new T.Box3(
-        new T.Vector3(b.x - 0.53, b.base, b.z - 0.53),
-        new T.Vector3(b.x + 0.53, b.base + 2, b.z + 0.53),
-      ),
-      impact,
-    );
-    if (point && o.distanceTo(point) < reach) {
-      reach = o.distanceTo(point);
-      victim = b;
-    }
-  }
+  launch({
+    key,
+    o: o.clone(),
+    d,
+    limit: wall(o, d, d.y < 0 ? Math.min(limit, -o.y / d.y) : limit),
+    shooter: player,
+    hidden: zoom,
+    offset: cam.localToWorld(new T.Vector3(0.24, -0.2, -0.96)).sub(o),
+  });
   if (net) {
     net.queue.push({
       n: ++net.shotSeq,
       slot: key,
       yaw: +shotYaw.toFixed(5),
       pitch: +shotPitch.toFixed(5),
+      fired: performance.now(),
     });
     if (net.queue.length > 12) net.queue.shift();
-  } else if (victim) {
-    const zone = shotZone(o, d, {
-      x: victim.x,
-      z: victim.z,
-      base: victim.base,
-      eye: victim.base + 1.55,
-    });
-    markHit(zone === "head");
-    hurt(victim, shotDamage(key, w.power, zone, reach), player);
-    hit = 0.17;
-  }
-  if (!net) {
-    const end = impacts.trace(o, d, reach, victim ? "player" : null);
-    if (!zoom) tracer(cam.localToWorld(new T.Vector3(0.24, -0.2, -0.96)), end);
   }
   recoil.kick(key);
   const rise = climb(key, stance) * (touch ? 0.6 : 1);
@@ -1431,13 +1492,16 @@ function ai(b, dt) {
       if (rand() < (t === player ? 0.36 : 0.56)) {
         if (near && t !== player)
           impacts.trace(o, d, o.distanceTo(end), "player");
-        hurt(t, 12 + Math.floor(rand() * 8), b);
+        hurt(t, weapons[0].power, b);
       } else if (near) {
         end.x += rand() * 5 - 2.5;
         d.subVectors(end, o).normalize();
         end.copy(impacts.trace(o, d, wall(o, d, 110), null));
       }
-      if (near) tracer(o, end);
+      if (near) {
+        const limit = o.distanceTo(end);
+        launch({ key: 0, o, d, limit, shooter: b, ghost: true });
+      }
       spatialSound("ar", b, 65, 0.44);
     }
   }
@@ -1478,12 +1542,14 @@ function drawHud(count) {
     "°";
   $("hp").style.background =
     "linear-gradient(90deg," +
-    (player.hp < 30 ? "#ff573e" : "white") +
+    (player.hp < maxHealth * 0.3 ? "#ff573e" : "white") +
     " " +
-    player.hp +
+    (player.hp * 100) / maxHealth +
     "%,#111a " +
-    player.hp +
+    (player.hp * 100) / maxHealth +
     "%)";
+  $("hpText").textContent = Math.ceil(player.hp) + " / " + maxHealth;
+  $("dealt").textContent = Math.round(dealt);
   $("armor").style.width = armor * 2 + "%";
   $("pickup").textContent = time < pickupUntil ? pickupText : "";
   $("scope").hidden = !zoom;
@@ -1630,12 +1696,6 @@ function tick(dt) {
     }
   }
   ring.scale.set(radius, 1, radius);
-  for (const e of effects) e.life -= dt;
-  effects = effects.filter((e) => {
-    if (e.life > 0) return true;
-    removeEffect(e);
-    return false;
-  });
   const x = stick[0] + (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0),
     z = stick[1] + (keys.KeyS ? 1 : 0) - (keys.KeyW ? 1 : 0);
   const speed =
@@ -1720,6 +1780,7 @@ function tick(dt) {
   }
   updateThrows(dt);
   if (!waiting && !aimingNova && (fire || tap)) shoot();
+  flyBullets(dt);
   tap = false;
   gun.visible = !waiting && !zoom && !aimingNova;
   const cycle = reload > 0 ? Math.sin((pi * reload) / reloadTime[slot]) : 0;
@@ -1757,7 +1818,7 @@ function tick(dt) {
       if (a.hp && dist(a, center) > radius)
         hurt(a, dt * (time > (large ? 380 : 145) ? 30 : 9));
     if (time - player.hurt > 6 && up(player))
-      player.hp = Math.min(100, player.hp + dt * 4);
+      player.hp = Math.min(maxHealth, player.hp + dt * 4);
     if (size > 1) assignRescues();
     for (const b of bots) if (b.hp) ai(b, dt);
     if (size > 1) rescueTick(dt);
@@ -2143,7 +2204,7 @@ const onlineHub = initHub(
       last: performance.now(),
       packs: 0,
       picked: 0,
-      shots: room.players[room.id].shots,
+      landed: new Map(),
       heads: room.players[room.id].heads || 0,
       // Shots stay queued until the server has answered for them.
       queue: [],
@@ -2177,6 +2238,7 @@ function setupOnline(saved) {
     net.picked = saved.picked;
     net.hits = local.hits;
     kills = local.kills;
+    dealt = local.dealt || 0;
     for (const [id, p] of Object.entries(room.players))
       if (p.death) net.reported.add(id);
     updateOnline(room);
@@ -2226,21 +2288,39 @@ function animateRivals(dt) {
     b.model.children[2].rotation.x = -b.model.children[1].rotation.x;
   }
 }
-function showServerShot(shooter, local) {
-  if (
-    !shooter.shotFX ||
-    (!local && dist(player, shooter) > 95 && shooter.shotFX[4] !== net.room.id)
-  )
-    return;
-  const [start, dir, range, kind, target] = shooter.shotFX;
+function showServerShot(shooter, v) {
+  if (!v.shotFX) return;
+  const [start, dir, range, , , , key] = v.shotFX;
   const o = new T.Vector3().fromArray(start),
     d = new T.Vector3().fromArray(dir);
-  const end =
-    target === net.room.id
-      ? o.clone().addScaledVector(d, range)
-      : impacts.trace(o, d, range, kind);
-  if (!local || !zoom)
-    tracer(local ? cam.localToWorld(new T.Vector3(0.24, -0.2, -0.96)) : o, end);
+  // Show nearby fire, and distant rounds that pass close to you.
+  const along = clamp(
+    (player.x - o.x) * d.x + (player.eye - o.y) * d.y + (player.z - o.z) * d.z,
+    0,
+    range,
+  );
+  const gap = Math.hypot(
+    o.x + d.x * along - player.x,
+    o.y + d.y * along - player.eye,
+    o.z + d.z * along - player.z,
+  );
+  if (dist(player, v) > 95 && gap > 8) return;
+  launch({ key: key ?? v.slot, o, d, limit: range, shooter });
+}
+// The server confirms where a bullet struck a player.
+function showServerHit(id, v) {
+  const before = net.landed.get(id);
+  net.landed.set(id, v.landed || 0);
+  if (before === undefined || !(v.landed > before)) return;
+  const [point, dir, kind, target] = v.hitFX;
+  if (target === net.room.id) return;
+  const d = new T.Vector3().fromArray(dir);
+  impacts.trace(
+    new T.Vector3().fromArray(point).addScaledVector(d, -1),
+    d,
+    1,
+    kind,
+  );
 }
 function updateOnline(r) {
   registerPeers(r);
@@ -2261,13 +2341,13 @@ function updateOnline(r) {
     damage = 0.55;
     beep(100);
   }
-  if (p.shots > net.shots) showServerShot(p, true);
-  net.shots = p.shots;
+  for (const [id, v] of Object.entries(r.players)) showServerHit(id, v);
   if (p.hits > net.hits) {
     hit = 0.19;
     markHit((p.heads || 0) > net.heads);
   }
   net.heads = p.heads || 0;
+  if ((p.dealt || 0) > dealt) countDamage(p.dealt - dealt, true);
   if (p.kills > kills) {
     warning = 2.4;
     beep(1200, 0.3);
@@ -2306,7 +2386,7 @@ function updateOnline(r) {
   for (const [id, b] of net.peers) {
     const v = r.players[id];
     if (v.shots > b.shots) {
-      showServerShot(v, false);
+      showServerShot(b, v);
       spatialSound(v.slot % 2 ? "sr" : "ar", b, 65, 0.51);
       b.cd = 1.4;
     }
@@ -2327,7 +2407,11 @@ function updateOnline(r) {
 }
 async function sync(session) {
   if (net !== session || mode === "over") return;
-  const shots = [...session.queue];
+  // Report each shot's age so the server can place its bullet in flight.
+  const shots = session.queue.map(({ fired, ...shot }) => ({
+    ...shot,
+    age: Math.round(performance.now() - fired) / 1000,
+  }));
   const toss = net.toss;
   try {
     const sent = performance.now();
@@ -3305,10 +3389,10 @@ pocketGuns.forEach(
 function refreshBag() {
   if (!bag.open) return;
   $("bagMode").textContent = net ? t("MATCH LIVE") : t("SOLO PAUSED");
-  $("life").textContent = Math.ceil(player.hp);
+  $("life").textContent = Math.ceil(player.hp) + " / " + maxHealth;
   $("protection").textContent = Math.ceil(armor);
   $("kits").textContent = ar ? medkits + " من 5" : medkits + " / 5";
-  $("heal").disabled = !medkits || player.hp >= 100 || !!net?.heal;
+  $("heal").disabled = !medkits || player.hp >= maxHealth || !!net?.heal;
   $("manualReload").disabled =
     reload > 0 || ammo[slot] >= capacity[slot] || !reserve[slot];
   $("opticLabel").textContent = weapons[kit[slot]].name + "  /  " + t("SIGHTS");
@@ -3351,11 +3435,11 @@ $("manualReload").onclick = () => {
 };
 $("opticButton").onclick = () => chooseSight((equipped[kit[slot]] + 1) % 6);
 $("heal").onclick = () => {
-  if (!medkits || player.hp >= 100) return;
+  if (!medkits || player.hp >= maxHealth) return;
   if (net) net.heal = cryptoRandomId();
   else {
     medkits--;
-    player.hp = Math.min(100, player.hp + 45);
+    player.hp = Math.min(maxHealth, player.hp + 45);
   }
   beep(850, 0.2);
   refreshBag();
@@ -4017,6 +4101,7 @@ function saveMatch() {
       vertical,
       player,
       kills,
+      dealt,
       medkits,
       armor,
       charges,
@@ -4082,6 +4167,7 @@ function restoreSolo(s) {
   altitude = s.altitude;
   vertical = s.vertical;
   kills = s.kills;
+  dealt = s.dealt || 0;
   armor = s.armor;
   medkits = s.medkits;
   charges = s.charges;

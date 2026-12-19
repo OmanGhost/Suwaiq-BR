@@ -48,7 +48,7 @@ function releaseWave(&$r,$elapsed,$radius){
    if($attempt===250)return;
    $n=count($players)+1;
    $players[-$n]=['team'=>$team,'name'=>'Ranger_'.$n,'x'=>$x,'z'=>$z,'base'=>0,'y'=>1.55,
-    'yaw'=>atan2($x,$z),'hp'=>100,'armor'=>0,'kills'=>0,'hits'=>0,'shots'=>0,
+    'yaw'=>atan2($x,$z),'hp'=>MAX_HEALTH,'armor'=>0,'kills'=>0,'hits'=>0,'shots'=>0,
     'slot'=>0,'next'=>$elapsed+mt_rand(20,45)/10];
   }
  }
@@ -145,7 +145,7 @@ function tickBots(&$r,$elapsed,$radius,$now){
     if(botSight($b,$v)){
      $b['shots']++;
      if(mt_rand(1,100)<=($target>0?32:49)){
-      $damage=mt_rand(11,18);$absorbed=min($damage,$v['armor']);
+      $damage=BULLET_DAMAGE[0];$absorbed=min($damage,$v['armor']);
       $v['armor']-=$absorbed;$v['hp']=max(0,$v['hp']-$damage+$absorbed);$v['hurt']=$now;
       if(!$v['hp']){
        defeat($players,$target,$key,'VIPER',$now);

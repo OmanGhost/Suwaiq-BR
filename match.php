@@ -1,6 +1,11 @@
 <?php
 require_once __DIR__.'/waves.php';
 const REJOIN_SECONDS=120;
+// Keep aligned with maxHealth in realism.js and the weapon power in store.js.
+const MAX_HEALTH=120;
+// VIPER, TALON, PULSE, EMBER. Speed is in meters per second.
+const BULLET_DAMAGE=[24,80,24,40];
+const BULLET_SPEED=[880,760,400,800];
 // Simulation advances under the room row lock. Positions are client predicted.
 function arena($key=null){
  static $maps=[],$current='canyon';
@@ -88,7 +93,7 @@ function beginRound(&$r,$now){
  foreach($r['players'] as &$p){
  [$x,$z]=$map['spawns'][$i++];
  if(!empty($r['size']))[$x,$z]=teamSpot($r,$p['team']);
- $p+=['x'=>$x,'z'=>$z,'y'=>1.55,'base'=>0,'yaw'=>(($r['map']??'')==='erangle'?0:($i===2?M_PI:($i===3?0:atan2($x,$z-59)))),'hp'=>100,'armor'=>0,'kills'=>0,'hits'=>0,'shots'=>0,'slot'=>0,'hurt'=>0,'lastShot'=>0,'kits'=>0,'charges'=>[2,2],'ammoPacks'=>0,'pickup'=>'','picked'=>0];
+ $p+=['x'=>$x,'z'=>$z,'y'=>1.55,'base'=>0,'yaw'=>(($r['map']??'')==='erangle'?0:($i===2?M_PI:($i===3?0:atan2($x,$z-59)))),'hp'=>MAX_HEALTH,'armor'=>0,'kills'=>0,'hits'=>0,'shots'=>0,'slot'=>0,'hurt'=>0,'lastShot'=>0,'kits'=>0,'charges'=>[2,2],'ammoPacks'=>0,'pickup'=>'','picked'=>0];
  }
  unset($p);
  if(!empty($r['size'])){
@@ -110,23 +115,19 @@ function clearDistance($o,$d,$max){
  foreach(arena()['boxes'] as $box)$max=intersectBox($o,$d,$box,$max);
  return $max;
 }
-// Body zones and range falloff. Keep aligned with realism.js.
+// Headshots raise the fixed bullet damage. Keep aligned with realism.js.
 function shotZone($o,$d,$v){
- $base=$v['base']??0;
  $x=$v['x']-$o[0];$y=$v['y']+.25-$o[1];$z=$v['z']-$o[2];
  $along=$x*$d[0]+$y*$d[1]+$z*$d[2];
- if(hypot(hypot($x-$d[0]*$along,$y-$d[1]*$along),$z-$d[2]*$along)<=.2)return 'head';
- return $v['y']-$base>1.3&&$o[1]+$d[1]*$along<$base+.8?'leg':'body';
+ return hypot(hypot($x-$d[0]*$along,$y-$d[1]*$along),$z-$d[2]*$along)<=.2?'head':'body';
 }
-function shotDamage($slot,$zone,$range){
- [$near,$far,$least]=[[100,300,.75],[0,0,1],[40,120,.6],[150,400,.85]][$slot];
- $fade=$far?1-(1-$least)*min(1,max(0,($range-$near)/($far-$near))):1;
- return (int)round([26,105,17,48][$slot]*$fade*($zone==='head'?[2.3,2.5,1.9,2.35][$slot]:($zone==='leg'?.75:1)));
+function shotDamage($slot,$zone){
+ return (int)round(BULLET_DAMAGE[$slot]*($zone==='head'?[2.3,2.5,1.9,2.35][$slot]:1));
 }
 // One request carries every shot since the previous one. Each shot takes its turn
 // on a clock that may only reach back as far as the gap between the two requests.
-function fireShots(&$players,$id,$in,$now){
- $p=&$players[$id];
+function fireShots(&$r,$id,$in,$now){
+ $p=&$r['players'][$id];
  $shots=$in['shots']??(isset($in['shot'])?[$in['shot']]:[]);
  if(!is_array($shots))return;
  $reach=min(1,max(.25,$now-($p['synced']??$now)+.1));
@@ -142,29 +143,53 @@ function fireShots(&$players,$id,$in,$now){
  if($at>$now)continue;
  $slot=max(0,min(3,(int)($shot['slot']??0)));
  $p['fireAt']=$at+[.078,.94,.065,.30][$slot];
- fireShot($players,$id,$slot,$shot,$now);
+ $age=max(0,min($reach,(float)($shot['age']??0)));
+ fireShot($r,$id,$slot,$shot,$now-$age);
  }
 }
-function fireShot(&$players,$id,$slot,$shot,$now){
- $p=&$players[$id];
- $p['slot']=$slot;$p['lastShot']=$now;$p['shots']++;
+function fireShot(&$r,$id,$slot,$shot,$fired){
+ $p=&$r['players'][$id];
+ $p['slot']=$slot;$p['lastShot']=$fired;$p['shots']++;
  $yaw=(float)$shot['yaw'];$pitch=(float)$shot['pitch'];
  $o=[$p['x'],$p['y'],$p['z']];
  $d=[-sin($yaw)*cos($pitch),sin($pitch),-cos($yaw)*cos($pitch)];
- $range=clearDistance($o,$d,isset(arena()['buildings'])?1010:210);$target=null;
- foreach($players as $other=>$v){
- if($other===$id||!standing($v)||teammates($p,$v))continue;
- $t=intersectBox($o,$d,[$v['x']-.53,max($v['base']??0,$v['y']-1.55),$v['z']-.53,$v['x']+.53,$v['y']+.45,$v['z']+.53],$range);
- if($t<$range){$range=$t;$target=$other;}
- }
+ $range=isset(arena()['buildings'])?1010:210;
+ if($d[1]<0)$range=min($range,-$o[1]/$d[1]);
+ $range=clearDistance($o,$d,$range);
  // Keep only the latest accepted shot for each player's visual feedback.
- $kind=$target===null?null:($players[$target]['armor']>0?'armor':'player');
- $zone=$target===null?null:shotZone($o,$d,$players[$target]);
- $p['shotFX']=[$o,$d,$range,$kind,$target,$zone];
- if($target===null)return;
+ $p['shotFX']=[$o,$d,$range,null,null,null,$slot];
+ // Credit 30 ms for the trip to the server, so close shots land at once.
+ $r['bullets'][]=['by'=>$id,'slot'=>$slot,'o'=>$o,'d'=>$d,'at'=>$fired-.03,'gone'=>0,'range'=>$range];
+}
+// Move every bullet along its path and test it against current positions.
+function flyBullets(&$r,$now){
+ if(empty($r['bullets']))return;
+ $players=&$r['players'];$left=[];
+ foreach($r['bullets'] as $b){
+ $to=min($b['range'],BULLET_SPEED[$b['slot']]*max(0,$now-$b['at']));
+ $reach=$to;$target=null;
+ foreach($players as $other=>$v){
+ if($other===$b['by']||!standing($v)||teammates($players[$b['by']],$v))continue;
+ $edge=$to+.001;
+ $t=intersectBox($b['o'],$b['d'],[$v['x']-.53,max($v['base']??0,$v['y']-1.55),$v['z']-.53,$v['x']+.53,$v['y']+.45,$v['z']+.53],$edge);
+ // Allow for targets that step into the path between two updates.
+ if($t<$edge&&$t>=$b['gone']-1&&$t<=$reach){$reach=$t;$target=$other;}
+ }
+ if($target!==null){strike($players,$b,$target,$reach,$now);continue;}
+ if($to<$b['range']){$b['gone']=$to;$left[]=$b;}
+ }
+ $r['bullets']=$left;
+}
+function strike(&$players,$b,$target,$range,$now){
+ $id=$b['by'];$slot=$b['slot'];$o=$b['o'];$d=$b['d'];
+ $p=&$players[$id];$v=&$players[$target];
+ $zone=shotZone($o,$d,$v);
+ $p['landed']=($p['landed']??0)+1;
+ $p['hitFX']=[[$o[0]+$d[0]*$range,$o[1]+$d[1]*$range,$o[2]+$d[2]*$range],$d,$v['armor']>0?'armor':'player',$target];
  $p['hits']++;if($zone==='head')$p['heads']=($p['heads']??0)+1;
- $v=&$players[$target];$v['hurt']=$now;
- $power=shotDamage($slot,$zone,$range);$absorb=min($power,$v['armor']);$v['armor']-=$absorb;
+ $v['hurt']=$now;
+ $power=shotDamage($slot,$zone);$absorb=min($power,$v['armor']);$v['armor']-=$absorb;
+ $p['dealt']=($p['dealt']??0)+$absorb+min($v['hp'],$power-$absorb);
  $v['hp']=max(0,$v['hp']-$power+$absorb);
  if(!$v['hp']){
  defeat($players,$target,$id,['VIPER','TALON','PULSE','EMBER'][$slot],$now);
@@ -184,7 +209,7 @@ function advanceRound(&$r,$id,$in,$now){
  elseif(!empty($a['down']))continue;
  elseif(hypot($a['x'],$a['z'])>$radius){
  $a['hp']=max(0,$a['hp']-$dt*($elapsed>($large?380:145)?30:9));$a['hurt']=$now;if(!$a['hp'])defeat($players,$actorId,null,'ZONE',$now);
- }elseif($actorId>0&&$now-$a['hurt']>6)$a['hp']=min(100,$a['hp']+4*$dt);
+ }elseif($actorId>0&&$now-$a['hurt']>6)$a['hp']=min(MAX_HEALTH,$a['hp']+4*$dt);
  }
  unset($a);
  $help=(int)($in['help']??0);
@@ -213,9 +238,9 @@ function advanceRound(&$r,$id,$in,$now){
  $p['base']=$base;$p['y']=max($base+.58,min($base+2.7,(float)$in['y']));
  }
  $p['kits']??=0;
- if(!empty($in['heal'])&&is_string($in['heal'])&&($p['lastHeal']??null)!==$in['heal']&&$p['kits']>0&&$p['hp']<100){
+ if(!empty($in['heal'])&&is_string($in['heal'])&&($p['lastHeal']??null)!==$in['heal']&&$p['kits']>0&&$p['hp']<MAX_HEALTH){
  $p['lastHeal']=$in['heal'];
- $p['hp']=min(100,$p['hp']+45);$p['kits']--;
+ $p['hp']=min(MAX_HEALTH,$p['hp']+45);$p['kits']--;
  }
  foreach(['suit','finish','active'] as $field)$p[$field]=max(0,min(3,(int)($in[$field]??0)));
  $p['charges']??=[2,2];
@@ -231,7 +256,7 @@ function advanceRound(&$r,$id,$in,$now){
  $r['events'][]=['id'=>$id.'-'.$toss['id'],'owner'=>$id,'kind'=>$kind,'at'=>$elapsed,'base'=>$p['base']??0,'sy'=>$p['y'],'yaw'=>$angle,'delay'=>$kind?1.2:8,'sx'=>$p['x'],'sz'=>$p['z'],'x'=>$p['x']+$dx*$len,'z'=>$p['z']+$dz*$len];
  }
  }
- fireShots($players,$id,$in,$now);
+ fireShots($r,$id,$in,$now);
  foreach(arena()['items'] as $i=>$item){
  [$x,$z,$kind]=$item;
  if(abs(($item[3]??0)-($p['base']??0))>1)continue;
@@ -245,6 +270,7 @@ function advanceRound(&$r,$id,$in,$now){
  }
  }
  $p['synced']=$now;
+ flyBullets($r,$now);
  $r['events']??=[];
  foreach($r['events'] as &$event){
  if($event['kind']||isset($event['done'])||$elapsed<$event['at']+($event['delay']??8))continue;
@@ -256,6 +282,7 @@ function advanceRound(&$r,$id,$in,$now){
  $dy=($target['base']??0)-($event['base']??0);$distance=hypot(hypot($x,$z),$dy);
  if($distance>=6||clearDistance([$event['x'],($event['base']??0)+.8,$event['z']],[$x,$dy,$z],1)<1)continue;
  $dmg=round(115*(1-$distance/6));$absorbed=min($target['armor'],$dmg);
+ if($owner!==$key)$players[$owner]['dealt']=($players[$owner]['dealt']??0)+$absorbed+min($target['hp'],$dmg-$absorbed);
  $target['armor']-=$absorbed;$target['hp']=max(0,$target['hp']-$dmg+$absorbed);$target['hurt']=$now;
  if($owner!==$key)$players[$owner]['hits']++;
  if(!$target['hp']){

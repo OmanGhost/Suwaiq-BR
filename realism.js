@@ -47,32 +47,20 @@ export function reflect(material, light) {
   material.needsUpdate = true;
 }
 
-// ---- Ballistics. Keep these tables aligned with shotDamage() in match.php. ----
-const head = [2.3, 2.5, 1.9, 2.35],
-  falloff = [
-    [100, 300, 0.75],
-    [0, 0, 1],
-    [40, 120, 0.6],
-    [150, 400, 0.85],
-  ];
+// ---- Ballistics. Keep these values aligned with match.php. ----
+export const maxHealth = 120;
+const head = [2.3, 2.5, 1.9, 2.35];
 export function shotZone(o, d, target) {
-  const rise = target.eye - target.base;
   const x = target.x - o.x,
     y = target.eye + 0.25 - o.y,
     z = target.z - o.z;
   const along = x * d.x + y * d.y + z * d.z;
-  if (Math.hypot(x - d.x * along, y - d.y * along, z - d.z * along) <= 0.2)
-    return "head";
-  return rise > 1.3 && o.y + d.y * along < target.base + 0.8 ? "leg" : "body";
+  return Math.hypot(x - d.x * along, y - d.y * along, z - d.z * along) <= 0.2
+    ? "head"
+    : "body";
 }
-export function shotDamage(key, power, zone, range) {
-  const [near, far, least] = falloff[key];
-  const fade = far
-    ? 1 - (1 - least) * Math.min(1, Math.max(0, (range - near) / (far - near)))
-    : 1;
-  return Math.round(
-    power * fade * (zone === "head" ? head[key] : zone === "leg" ? 0.75 : 1),
-  );
+export function shotDamage(key, power, zone) {
+  return Math.round(power * (zone === "head" ? head[key] : 1));
 }
 const hip = [0.015, 0.042, 0.017, 0.023],
   aimed = [0.0011, 0.0003, 0.0022, 0.0007];

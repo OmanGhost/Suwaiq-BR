@@ -74,6 +74,8 @@ const labels = {
   "INSTALL GAME": "تثبيت اللعبة",
   "ALIVE /": "أحياء /",
   KILLS: "إقصاءات",
+  "KILLS /": "إقصاءات /",
+  DAMAGE: "ضرر",
   Pause: "إيقاف مؤقت",
   "Backpack (B)": "الحقيبة (B)",
   "Cycle sight (Q)": "تغيير المنظار (Q)",

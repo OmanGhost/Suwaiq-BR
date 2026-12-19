@@ -1,8 +1,8 @@
-# Suwaiq BR 2.6.1
+# Suwaiq BR 2.8.0
 
 ## Gunplay
 
-Headshots deal about double damage or more and leg hits deal 75%. VIPER, PULSE and EMBER lose damage at long range. Shots spread inside a cone that grows while moving, jumping or firing continuously and shrinks when crouched, prone or aiming. The crosshair shows its current size. Part of each kick stays, so pull down during long bursts. The tables in realism.js and shotDamage() in match.php must stay aligned.
+Everyone has 120 health. VIPER and PULSE bullets deal 24, EMBER 40 and TALON 80. Bots fire VIPER rounds. Bullets take time to arrive: VIPER 880 m/s, EMBER 800, TALON 760 and PULSE 400, so lead moving targets at range. There is no bullet drop, and bot rounds land at once because bots fire from 55 m or less. Headshots deal about double or more. Numbers beside the crosshair show each hit (red for headshots) and the top bar shows your match total, including damage absorbed by armor online. Shots spread inside a cone that grows while moving, jumping or firing continuously and shrinks when crouched, prone or aiming. The crosshair shows its current size. Part of each kick stays, so pull down during long bursts. Keep maxHealth and the headshot table in realism.js and the weapon power and speed in store.js aligned with match.php.
 
 Surface relief and weapon reflections run on Balanced and High graphics on desktop, and only on High on touch devices. Soldiers reflect the sky on High.
 

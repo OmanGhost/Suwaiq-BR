@@ -150,12 +150,13 @@
           </button>
         </div>
       </main>
-      <footer><button id="install">INSTALL GAME</button> V.2.6.1</footer>
+      <footer><button id="install">INSTALL GAME</button> V.2.8.0</footer>
     </section>
     <section id="hud" dir="ltr" hidden>
       <div id="stats">
         <strong id="alive"></strong> ALIVE &nbsp; / &nbsp;
-        <strong id="kills"></strong> KILLS
+        <strong id="kills"></strong> KILLS &nbsp; / &nbsp;
+        <strong id="dealt"></strong> DAMAGE
       </div>
       <div id="allyTags"></div>
       <div id="rescueInfo"></div>
@@ -179,6 +180,7 @@
       <div id="novaTimer" hidden></div>
       <div id="reticle"></div>
       <div id="hit"></div>
+      <div id="damageNumbers" aria-hidden="true"></div>
       <div id="damage"></div>
       <div id="pickup"></div>
       <div id="notice"></div>
@@ -191,7 +193,7 @@
           </button>
         </div>
         <div id="armor"></div>
-        <div id="hp"></div>
+        <div id="hp"><span id="hpText"></span></div>
       </div>
       <button id="pauseBtn"><img src="pause.svg" alt="Pause" /></button>
       <button id="bagButton" aria-label="Backpack (B)" title="Backpack (B)">

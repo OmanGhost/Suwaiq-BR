@@ -211,5 +211,5 @@ if($players)query('UPDATE rooms SET state=?,touched=? WHERE code=?',json_encode(
 else query('DELETE FROM rooms WHERE code=?',$code);
 $db->commit();
 $r['sentInvites']=array_keys($r['invites'][$id]??[]);
-unset($r['invites']);
+unset($r['invites'],$r['bullets']);
 send($left?['left'=>true]:$r+['code'=>$code,'now'=>$now,'id'=>$id]);
