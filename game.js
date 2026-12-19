@@ -11,7 +11,7 @@ import {
   payout,
   icon,
 } from "./store.js";
-import { api, initHub, voice, voiceButtons } from "./hub.js";
+import { api, initHub, voice, voiceAdvice, voiceButtons } from "./hub.js";
 import { openCard, updateCard, closeCard, cardOpen } from "./card.js";
 import { createMotion } from "./motion.js";
 import { options, preferences } from "./options.js";
@@ -2725,12 +2725,16 @@ $("playerList").onpointerdown = (e) => {
   openCard(id, net.room, net.rtt);
 };
 voiceButtons($("hudMic"), $("hudSpeaker"));
-voice.onChange(() => {
-  if (net && mode === "play" && voice.problem) {
-    pickupText = t(voice.problem);
-    pickupUntil = time + 3;
-  }
-});
+// Explain voice in the match too, whenever there is something new to say.
+let lastAdvice = "";
+setInterval(() => {
+  const advice = net ? voiceAdvice() : "";
+  if (advice === lastAdvice || (net && mode !== "play")) return;
+  lastAdvice = advice;
+  if (!advice) return;
+  pickupText = advice;
+  pickupUntil = time + 4;
+}, 500);
 const pingColor = (ms, lost) =>
   lost
     ? "#ff7667"

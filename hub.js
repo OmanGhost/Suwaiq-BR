@@ -21,6 +21,12 @@ export async function api(action, data = {}) {
 }
 export const voice = createVoice(async () => (await api("ice")).ice);
 // The microphone and speaker buttons in the room and in the match.
+export function voiceAdvice() {
+  if (!voice.supported)
+    return t("Voice does not work in this browser. Open the game in Chrome or Safari.");
+  const [key, name] = voice.advice();
+  return key ? t(key).replace("{name}", name || "") : "";
+}
 export function voiceButtons(mic, speaker, labels = false) {
   function draw() {
     const set = (button, on, icon, text) => {
@@ -285,14 +291,8 @@ export function initHub(enter, prepare, offerRejoin, showCard) {
     $("swapTeam").hidden = !room.players[me.id]?.team;
     $("swapTeam").textContent = ar ? "تبديل الفريق" : "SWITCH TEAM";
     $("roomCode").textContent = room.code;
-    const note =
-      voice.problem ||
-      (Object.keys(room.players).some(
-        (id) => +id !== me.id && voice.status(+id).link === "fail",
-      )
-        ? "Voice could not connect to every player."
-        : "");
-    $("voiceNote").textContent = t(note);
+    const note = voiceAdvice();
+    if ($("voiceNote").textContent !== note) $("voiceNote").textContent = note;
     const rows = Object.entries(room.players).map(([id, p]) => [
       id,
       p.name,

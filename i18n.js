@@ -275,10 +275,25 @@ const labels = {
   "SPEAKER OFF": "السماعة مغلقة",
   "MICROPHONE (T)": "الميكروفون (T)",
   "VOICE SPEAKER (Y)": "سماعة المحادثة (Y)",
-  "Voice could not connect to every player.":
-    "تعذّر اتصال الصوت مع بعض اللاعبين.",
-  "Microphone blocked. Allow it in your browser settings.":
-    "الميكروفون محظور. اسمح به من إعدادات المتصفح.",
+  "Microphone blocked. Allow it for this site in your browser and phone settings, then reload.":
+    "الميكروفون محظور. اسمح به لهذا الموقع من إعدادات المتصفح والهاتف ثم أعد التحميل.",
+  "The microphone is busy. Close calls and other apps that use it, then try again.":
+    "الميكروفون مشغول. أغلق المكالمات والتطبيقات التي تستخدمه ثم حاول مجددًا.",
+  "Voice does not work in this browser. Open the game in Chrome or Safari.":
+    "المحادثة الصوتية لا تعمل في هذا المتصفح. افتح اللعبة في Chrome أو Safari.",
+  "{name} has the mic on. Turn on Speaker to listen.":
+    "شغّل {name} المايك. شغّل السماعة للاستماع.",
+  "Your mic is silent. Say something, or check that it is not muted.":
+    "لا يصل صوت من المايك. تحدث أو تأكد أنه غير مكتوم.",
+  "Voice is on. Nobody else can hear you yet.":
+    "الصوت يعمل. لا يوجد من يسمعك بعد.",
+  "The network is blocking voice with {name}. Try both on Wi-Fi.":
+    "الشبكة تمنع الصوت مع {name}. جرّبا الاتصال عبر Wi-Fi.",
+  "{name} must turn on Mic or Speaker to hear you.":
+    "على {name} تشغيل المايك أو السماعة ليسمعك.",
+  "Connecting voice…": "جارٍ توصيل الصوت…",
+  "Voice connected. Turn on Mic to talk.": "الصوت متصل. شغّل المايك للتحدث.",
+  "Voice connected.": "الصوت متصل.",
   "No microphone found.": "لم يتم العثور على ميكروفون.",
   "Details are only shown to friends and room members.":
     "التفاصيل متاحة للأصدقاء ولاعبي غرفتك فقط.",

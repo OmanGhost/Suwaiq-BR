@@ -1,8 +1,8 @@
 // Voice chat between the people in one room. Sound travels directly between devices (WebRTC).
 // The game server only carries the short setup messages, inside the normal room updates.
 const gatherTime = 2000,
-  connectTime = 14000,
-  maxTries = 3;
+  connectTime = 10000,
+  maxTries = 2;
 const makeId = () =>
   Math.random().toString(36).slice(2) + Date.now().toString(36);
 export function createVoice(loadServers) {
@@ -167,9 +167,56 @@ export function createVoice(loadServers) {
           call(id, theirs);
       }
   }
+  // Our own level, to show that the microphone really picks up sound.
+  let meter = null,
+    meterWave = null,
+    ownTalk = 0,
+    everHeard = false,
+    micSince = 0;
+  function watchMic(stream) {
+    everHeard = false;
+    micSince = performance.now();
+    try {
+      const context = new AudioContext();
+      const probe = context.createAnalyser();
+      probe.fftSize = 1024;
+      context.createMediaStreamSource(stream).connect(probe);
+      context.resume().catch(() => {});
+      meter = { context, probe };
+      meterWave = new Float32Array(probe.fftSize);
+    } catch {
+      meter = null;
+    }
+  }
+  function readMic() {
+    if (!meter || !track) return;
+    if (meter.context.state !== "running") return;
+    meter.probe.getFloatTimeDomainData(meterWave);
+    let peak = 0;
+    for (const v of meterWave) peak = Math.max(peak, Math.abs(v));
+    if (peak > 0.004) everHeard = true;
+    if (peak > 0.03) ownTalk = performance.now() + 600;
+  }
   function stopMic() {
     track?.stop();
     track = null;
+    meter?.context.close().catch(() => {});
+    meter = null;
+    ownTalk = 0;
+  }
+  const askMic = (audio) => navigator.mediaDevices.getUserMedia({ audio });
+  async function openMic() {
+    try {
+      return await askMic({
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+      });
+    } catch (error) {
+      if (error.name === "NotAllowedError") throw error;
+      // Some devices refuse these options, so try the plain microphone.
+      return await askMic(true);
+    }
   }
   // Turning voice off ends this session, so turning it on again starts cleanly.
   function refresh() {
@@ -183,6 +230,7 @@ export function createVoice(loadServers) {
     changed();
   }
   setInterval(() => {
+    readMic();
     for (const peer of peers.values()) {
       if (peer.state !== "on" || peer.audio.muted) continue;
       const source = peer.pc
@@ -285,19 +333,14 @@ export function createVoice(loadServers) {
       asking = true;
       const before = room?.code;
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          audio: {
-            echoCancellation: true,
-            noiseSuppression: true,
-            autoGainControl: true,
-          },
-        });
+        const stream = await openMic();
         // The room may have closed while the browser was asking.
         if (!room || room.code !== before) {
           stream.getTracks().forEach((t) => t.stop());
           return;
         }
         track = stream.getAudioTracks()[0];
+        watchMic(stream);
         track.onended = () => {
           stopMic();
           refresh();
@@ -307,9 +350,12 @@ export function createVoice(loadServers) {
         refresh();
       } catch (error) {
         problem =
-          error.name === "NotAllowedError"
-            ? "Microphone blocked. Allow it in your browser settings."
-            : "No microphone found.";
+          {
+            NotAllowedError:
+              "Microphone blocked. Allow it for this site in your browser and phone settings, then reload.",
+            NotFoundError: "No microphone found.",
+          }[error.name] ||
+          "The microphone is busy. Close calls and other apps that use it, then try again.";
       } finally {
         asking = false;
         changed();
@@ -330,7 +376,46 @@ export function createVoice(loadServers) {
         link: !theirs ? "off" : (peers.get(id)?.state ?? "wait"),
       };
     },
-    talking: (id) => (peers.get(id)?.talkUntil || 0) > performance.now(),
+    talking: (id) =>
+      (id === room?.id ? ownTalk : peers.get(id)?.talkUntil || 0) >
+      performance.now(),
+    // One line that says what voice is doing, or what to do next.
+    advice() {
+      if (problem) return [problem];
+      if (!room) return [""];
+      const others = Object.entries(room.players)
+        .filter(([id, p]) => +id > 0 && +id !== room.id && p.hp !== 0)
+        .map(([id, p]) => ({ id: +id, name: p.name, voice: p.voice }))
+        .filter(({ id }) => shares(id));
+      if (!active()) {
+        const talker = others.find((p) => p.voice?.m);
+        return talker
+          ? ["{name} has the mic on. Turn on Speaker to listen.", talker.name]
+          : [""];
+      }
+      if (
+        track &&
+        !everHeard &&
+        meter?.context.state === "running" &&
+        performance.now() - micSince > 5000
+      )
+        return ["Your mic is silent. Say something, or check that it is not muted."];
+      if (!others.length) return ["Voice is on. Nobody else can hear you yet."];
+      const state = (p) => peers.get(p.id)?.state;
+      const failed = others.find((p) => p.voice && state(p) === "fail");
+      if (failed)
+        return [
+          "The network is blocking voice with {name}. Try both on Wi-Fi.",
+          failed.name,
+        ];
+      const off = others.find((p) => !p.voice);
+      if (off)
+        return ["{name} must turn on Mic or Speaker to hear you.", off.name];
+      if (others.some((p) => state(p) !== "on")) return ["Connecting voice…"];
+      return track
+        ? ["Voice connected."]
+        : ["Voice connected. Turn on Mic to talk."];
+    },
     // For checks: how much sound arrived from one player.
     async received(id) {
       const stats = await peers.get(id)?.pc.getStats();
