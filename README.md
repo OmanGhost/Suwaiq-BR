@@ -1,4 +1,4 @@
-# Suwaiq BR 2.9.0
+# Suwaiq BR 2.10.0
 
 ## Gunplay
 
@@ -18,7 +18,7 @@ Open Career in the lobby for statistics, missions and the last 50 completed matc
 
 ## Rejoining a match
 
-Reopen the game at the same address in the same browser profile and choose Rejoin. Later keeps the option in the lobby. Leave Match forfeits the round. Online matches continue while you are away. Brief interruptions retry automatically. If you are still alive and the round is active, you can rejoin within 120 seconds of your last connection. Solo play pauses and checkpoints locally every second and when hiding the page. Use Save & Exit in the pause menu to keep a solo match for later. Clearing browser data removes saved rounds.
+Reopen the game at the same address in the same browser profile and choose Rejoin. Later keeps the option in the lobby. Leave Match forfeits the round. Online matches continue while you are away. Brief interruptions retry automatically. If you are still alive and the round is active, you can rejoin within 120 seconds of your last connection. Solo play pauses and checkpoints locally every second and when hiding the page. Use the Home button or Save & Exit in the pause menu to keep a solo match for later. Online, the Home button opens the choices to rejoin later or leave. On phones, starting a match enters full screen where the browser supports it. iPhone browsers do not, so add the game to the Home Screen there. Clearing browser data removes saved rounds.
 
 
 Erangle has 100 total entrants, including you and any friends. Solo starts with 49 bots. An online room supports 2–8 people and fills the first 50 places with bots. Additional groups of 20, 15, 10 and 5 enter at 0:45, 2:00, 3:15 and 4:30. The wave counter shows cumulative entrants. Alive counts only current survivors. Eliminated players stay out. Red Canyon retains its previous match sizes.
@@ -38,7 +38,7 @@ Open http://127.0.0.1:8088/ on the host PC. Choose Offline or Play Solo for bots
 
 ## Install and play offline
 
-Open the game in a regular browser window and choose Install Game. If there is no prompt, use the browser's Install app or Add to Home Screen command. The app needs HTTPS or a local loopback address for offline caching. An HTTP LAN address on a phone is suitable for browser play only. Let the first download complete before disconnecting. Solo runs from the cached files. Multiplayer and friends require the PHP server.
+Open the game in a regular browser window and choose Install Game. If there is no prompt, use the browser's Install app or Add to Home Screen command. The app needs HTTPS or a local loopback address for offline caching. An HTTP LAN address on a phone is suitable for browser play only. Let the first download complete before disconnecting. Solo runs from the cached files. Select Check for Update in the lobby to download a newer version, then Update Now to restart into it. Multiplayer and friends require the PHP server.
 
 Drag the character to rotate it, or focus the preview and use the left and right arrows. The character matches the online player model. The kill feed shows recent eliminations and their causes.
 

@@ -33,10 +33,72 @@ install.onclick = async () => {
       );
   help.showModal();
 };
+const update = document.getElementById("update");
+let registration,
+  restarting = false,
+  labelTimer;
+function showUpdate(label, busy = false) {
+  clearTimeout(labelTimer);
+  update.textContent = t(label);
+  update.disabled = busy;
+  update.classList.toggle("ready", label === "UPDATE NOW");
+}
+function showResult(label) {
+  showUpdate(label);
+  labelTimer = setTimeout(() => showUpdate("CHECK FOR UPDATE"), 3000);
+}
+// The first download is not an update, because no earlier version is in control.
+function followDownload() {
+  const worker = registration.installing;
+  if (!worker || !navigator.serviceWorker.controller) return;
+  showUpdate("DOWNLOADING…", true);
+  worker.addEventListener("statechange", () => {
+    if (worker.state === "installed") showUpdate("UPDATE NOW");
+    else if (worker.state === "redundant") showResult("CHECK FAILED");
+  });
+}
+update.onclick = async () => {
+  if (registration?.waiting) {
+    restarting = true;
+    showUpdate("UPDATE NOW", true);
+    registration.waiting.postMessage("activate");
+    return;
+  }
+  showUpdate("CHECKING…", true);
+  try {
+    if (registration) {
+      await registration.update();
+      if (registration.waiting) showUpdate("UPDATE NOW");
+      else if (!registration.installing) showResult("UP TO DATE");
+      return;
+    }
+    // Without offline files, compare the page on the server instead.
+    const page = await fetch("index.html", { cache: "no-store" });
+    if (!page.ok) throw Error("Update check failed");
+    const latest = new DOMParser()
+      .parseFromString(await page.text(), "text/html")
+      .getElementById("version")?.textContent;
+    if (latest && latest !== document.getElementById("version").textContent)
+      location.reload();
+    else showResult("UP TO DATE");
+  } catch {
+    showResult("CHECK FAILED");
+  }
+};
 if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (restarting && !document.getElementById("lobby").hidden)
+      location.reload();
+  });
   navigator.serviceWorker
     .register("./sw.js")
-    .then(() => navigator.serviceWorker.ready)
+    .then((found) => {
+      registration = found;
+      registration.addEventListener("updatefound", followDownload);
+      if (registration.waiting) showUpdate("UPDATE NOW");
+      else followDownload();
+      return navigator.serviceWorker.ready;
+    })
     .then(
       () =>
         (document.getElementById("cacheStatus").textContent =

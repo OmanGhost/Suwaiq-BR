@@ -285,12 +285,16 @@ dialog .gold {
   font-size: 15px;
   padding: 4px;
 }
-#pauseBtn {
+#pauseBtn,
+#homeBtn {
   left: 2%;
   top: calc(3% + 44px);
   width: 38px;
   min-width: 38px;
   height: 38px;
+}
+#homeBtn {
+  left: calc(2% + 44px);
 }
 #reticle,
 #hit {
@@ -1081,7 +1085,8 @@ footer {
   opacity: 0.85;
   pointer-events: none;
 }
-#install {
+#install,
+#update {
   pointer-events: auto;
   font-size: 13px;
   letter-spacing: 0.11em;
@@ -1181,7 +1186,8 @@ footer {
   #feed div {
     padding: 2px 5px;
   }
-  #install {
+  #install,
+  #update {
     height: 26px;
     font-size: 11px;
   }
@@ -1221,7 +1227,8 @@ footer {
   footer {
     bottom: 1.5vh;
   }
-  #install {
+  #install,
+  #update {
     height: 28px;
   }
 }
@@ -1251,7 +1258,7 @@ footer {
 #bagButton,
 #opticButton {
   top: calc(3% + 44px);
-  left: calc(2% + 44px);
+  left: calc(2% + 88px);
   height: 38px;
   min-width: 40px;
   gap: 5px;
@@ -1259,7 +1266,7 @@ footer {
   padding: 0 8px;
 }
 #opticButton {
-  left: calc(2% + 106px);
+  left: calc(2% + 150px);
   min-width: 64px;
   color: var(--gold);
 }
@@ -2510,7 +2517,8 @@ dialog::backdrop {
 #description {
   line-height: 1.5;
 }
-#install {
+#install,
+#update {
   background: #0a111bd9;
 }
 :lang(ar):is(
@@ -2805,7 +2813,8 @@ html[dir="rtl"] #lobby.live h1 {
   #switchLanguage {
     bottom: 1.4vh;
   }
-  #lobby #install {
+  #lobby #install,
+  #lobby #update {
     height: 34px;
   }
 }
@@ -3502,7 +3511,7 @@ html[dir="rtl"] #waveStatus {
   display: none;
 }
 #hud.crawling #reticle,
-#hud.crawling > button:not(#pauseBtn),
+#hud.crawling > button:not(#pauseBtn, #homeBtn),
 #hud.crawling #bottom .guns {
   display: none;
 }
@@ -3556,4 +3565,12 @@ html[dir="rtl"] #waveStatus {
     font-size: 12px;
     padding: 6px 8px;
   }
+}
+footer div {
+  display: flex;
+  gap: 8px;
+}
+#update.ready {
+  color: var(--gold);
+  border-color: var(--gold);
 }

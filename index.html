@@ -150,7 +150,13 @@
           </button>
         </div>
       </main>
-      <footer><button id="install">INSTALL GAME</button> V.2.9.0</footer>
+      <footer>
+        <div>
+          <button id="install">INSTALL GAME</button>
+          <button id="update" aria-live="polite">CHECK FOR UPDATE</button>
+        </div>
+        <span id="version">V.2.10.0</span>
+      </footer>
     </section>
     <section id="hud" dir="ltr" hidden>
       <div id="stats">
@@ -196,6 +202,13 @@
         <div id="hp"><span id="hpText"></span></div>
       </div>
       <button id="pauseBtn"><img src="pause.svg" alt="Pause" /></button>
+      <button
+        id="homeBtn"
+        aria-label="Return to lobby"
+        title="Return to lobby"
+      >
+        <img src="house.svg" alt="" />
+      </button>
       <button id="bagButton" aria-label="Backpack (B)" title="Backpack (B)">
         <img src="backpack.svg" alt="" /><span>B</span>
       </button>

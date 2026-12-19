@@ -21,6 +21,7 @@ const assets = [
   "profile.js",
   "backpack.svg",
   "heart-pulse.svg",
+  "house.svg",
   "shield.svg",
   "briefcase-medical.svg",
   "anton-latin-400-normal.woff2",
@@ -64,7 +65,7 @@ const assets = [
   "x.svg",
 ];
 const prefix = "dustfall-" + self.registration.scope + "-";
-const version = prefix + "2.9.0";
+const version = prefix + "2.10.0";
 const index = new URL("index.html", self.registration.scope).href;
 const urls = new Set(
   assets.map((name) => new URL(name, self.registration.scope).href),
@@ -79,6 +80,10 @@ self.addEventListener("install", (event) => {
         ),
       ),
   );
+});
+// Sent by the lobby's update button. Otherwise the new version waits for every tab to close.
+self.addEventListener("message", (event) => {
+  if (event.data === "activate") self.skipWaiting();
 });
 self.addEventListener("activate", (event) => {
   event.waitUntil(

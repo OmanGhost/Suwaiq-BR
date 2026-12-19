@@ -206,7 +206,15 @@ function resetInput() {
   $("stick").firstChild.style.transform = "";
   sprint = false;
 }
+// Phones play in full screen. Browsers only allow this right after a tap.
+function fillScreen() {
+  if (!touch || document.fullscreenElement) return;
+  document.documentElement
+    .requestFullscreen?.({ navigationUI: "hide" })
+    ?.catch(() => {});
+}
 function resume() {
+  fillScreen();
   mode = "play";
   frameCount = 0;
   measuredAt = last = performance.now();
@@ -234,6 +242,12 @@ function pause() {
   $("back").textContent = t("LEAVE MATCH");
 }
 $("pauseBtn").onclick = pause;
+// Solo is saved and can be resumed. Online keeps running, so offer the choices.
+$("homeBtn").onclick = () => {
+  if (mode !== "play") return;
+  if (net || !saveMatch()) pause();
+  else suspendMatch();
+};
 document.onpointerlockchange = () => {
   if (!document.pointerLockElement && !drag) pause();
 };
@@ -1058,6 +1072,7 @@ function selfSteps(distance, dt) {
     playSound("step", crouched ? 0.22 : fast ? 0.57 : 0.4, footSide * 0.09);
 }
 function start(saved = null) {
+  fillScreen();
   $("feed").replaceChildren();
   lastEvent = killMessage = "";
   $("fpsReadout").textContent = "";
@@ -2246,7 +2261,10 @@ const onlineHub = initHub(
       onlineHub.suspend();
     }
   },
-  prepareAudio,
+  () => {
+    fillScreen();
+    prepareAudio();
+  },
   () => offerMatch(true),
 );
 function setupOnline(saved) {
@@ -4273,7 +4291,10 @@ function offerMatch(online) {
     }
     busy(true);
     try {
-      if (!leave) prepareAudio();
+      if (!leave) {
+        fillScreen();
+        prepareAudio();
+      }
       const entered = await onlineHub.reconnect(saved, leave);
       recovery.close();
       if (!entered) {
